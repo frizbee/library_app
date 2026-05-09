@@ -1,24 +1,132 @@
-# README
+# Library App
 
-This README would normally document whatever steps are necessary to get the
-application up and running.
+A full-stack Library Management System built with:
 
-Things you may want to cover:
+- Ruby on Rails 8
+- React
+- Vite
+- PostgreSQL
 
-* Ruby version
+---
 
-* System dependencies
+# Requirements
 
-* Configuration
+- Ruby 3.x
+- PostgreSQL
+- Bun
 
-* Database creation
+---
 
-* Database initialization
+# Setup
 
-* How to run the test suite
+## Install dependencies
 
-* Services (job queues, cache servers, search engines, etc.)
+```bash
+bundle install
+bun install
+```
 
-* Deployment instructions
+## Database setup
 
-* ...
+```bash
+bin/rails db:create
+bin/rails db:migrate
+bin/rails db:seed
+```
+
+## Run application
+
+```bash
+bin/dev
+```
+
+---
+
+# Test Suite
+
+Run:
+
+```bash
+bundle exec rspec
+```
+
+---
+
+# Demo Credentials
+
+## Librarian
+
+email:
+librarian@example.com
+
+password:
+password123
+
+## Member
+
+email:
+member@example.com
+
+password:
+password123
+
+---
+
+# Features
+
+- Authentication
+- Authorization
+- Book CRUD
+- Borrowing system
+- Search
+- Dashboards
+- REST API
+- React frontend
+
+---
+
+# Architecture
+
+The project follows:
+
+- thin controllers
+- service objects
+- query objects
+- policy-based authorization
+- RESTful API design
+
+---
+
+# Main Components
+
+## Services
+
+- BorrowBookService
+- ReturnBookService
+
+## Policies
+
+- BookPolicy
+- BorrowingPolicy
+
+## Queries
+
+- BooksSearchQuery
+
+---
+
+# Tech Stack
+
+## Backend
+
+- Rails 8
+- PostgreSQL
+- Devise
+- Pundit
+- RSpec
+
+## Frontend
+
+- React
+- Vite
+- Bun
