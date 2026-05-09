@@ -52,11 +52,26 @@ group :development, :test do
 
   # Omakase Ruby styling [https://github.com/rails/rubocop-rails-omakase/]
   gem "rubocop-rails-omakase", require: false
+
+  gem "rspec-rails", "~> 8.0"
+  gem "factory_bot_rails", "~> 6.5"
+  gem "faker", "~> 3.8"
+  gem "shoulda-matchers", "~> 7.0"
 end
 
 group :development do
   # Use console on exceptions pages [https://github.com/rails/web-console]
   gem "web-console"
+  gem "bullet", "~> 8.1"
 end
 
 gem "vite_rails", "~> 3.11"
+
+# Fast setup autorization/authentication
+gem "devise", "~> 5.0"
+
+# Permission level
+gem "pundit", "~> 2.5"
+
+# Pagination
+gem "pagy", "~> 43.5"
