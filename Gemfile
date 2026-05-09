@@ -62,6 +62,7 @@ end
 group :development do
   # Use console on exceptions pages [https://github.com/rails/web-console]
   gem "web-console"
+  # Help ti find N+1 queries
   gem "bullet", "~> 8.1"
 end
 
