@@ -185,6 +185,13 @@ Required test coverage:
 - services
 - policies
 
+When creating or updating any controller, model, or service object:
+
+- create a new RSpec file if one does not already exist
+- update the existing RSpec file if one already exists
+- ensure each public method and controller action is well tested
+- cover success paths, failure paths, validation errors, authorization behavior, and important edge cases where applicable
+
 Important edge cases:
 
 - unavailable books

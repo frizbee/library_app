@@ -1,9 +1,9 @@
 FactoryBot.define do
   factory :borrowing do
-    user { nil }
-    book { nil }
-    borrowed_at { "2026-05-09 12:19:59" }
-    due_date { "2026-05-09 12:19:59" }
-    returned_at { "2026-05-09 12:19:59" }
+    user
+    book
+    borrowed_at { Time.current }
+    due_date { 2.weeks.from_now }
+    returned_at { nil }
   end
 end
