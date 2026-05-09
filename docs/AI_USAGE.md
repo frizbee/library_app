@@ -477,4 +477,58 @@ Result:
 20 examples, 0 failures
 ```
 
+my prompt:
+```txt
+Add email validations to the User model: email msut be present, unique, valid email format, maximum length 255, and apply email normalization before validation.
+```
 
+reposne:
+```txt
+Thinking: Considering email validation
+I need to edit and possibly devise a validatable method that checks for unique email presence and correct format. The user is asking for an addition, and I should consider normalization too. I'm thinking that Rails can help with this by normalizing email with something like normalizes :email, with: -> { _1.strip.downcase } in Rails 7.1. I should also look into testing this and read the current spec to ensure everything aligns properly.
+I’ll add explicit email normalization and validation rules to User, then extend the existing user specs to cover presence, uniqueness, format, length, and normalization.
+→ Read spec/models/user_spec.rb [offset=1, limit=260]
+← Patched app/models/user.rb
+  member: 0,
+  librarian: 1
+}
+validates :password, length: { in: 8..16 }, allow_blank: true
+validate :password_complexity
+private
+← Patched spec/models/user_spec.rb
+      expect(user).not_to be_valid
+      expect(user.errors[:email]).to be_present
+    end
+    it "requires a password" do
+      user = described_class.new(email: "member@example.com", role: :member)
+      expect(user).not_to be_valid
+      expect(user).not_to be_valid
+      expect(user.errors[:password]).to include("must include lowercase letters, uppercase letters, and numbers")
+    end
+  end
+end
+Email validation and normalization are in place. I’ll run the affected specs now and adjust if Devise’s built-in validations conflict with our explicit messages.
+# Runs affected specs for user validation
+$ bundle exec rspec spec/models/user_spec.rb spec/models spec/requests
+.........................
+Finished in 0.8398 seconds (files took 2.24 seconds to load)
+25 examples, 0 failures
+Added explicit email validation and normalization to User.
+Implemented:
+- email presence
+- email uniqueness, case-insensitive
+- email format validation
+- email max length 255
+- normalization with strip + downcase
+Updated specs for:
+- missing email
+- duplicate email
+- duplicate email with different case
+- invalid email format
+- email longer than 255 chars
+- email normalization
+Verified:
+bundle exec rspec spec/models/user_spec.rb spec/models spec/requests
+Result:
+25 examples, 0 failures
+```

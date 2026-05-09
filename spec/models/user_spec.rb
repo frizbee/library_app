@@ -29,6 +29,37 @@ RSpec.describe User, type: :model do
       expect(user.errors[:email]).to be_present
     end
 
+    it "requires a unique email" do
+      create(:user, email: "member@example.com")
+      user = build(:user, email: "member@example.com")
+
+      expect(user).not_to be_valid
+      expect(user.errors[:email]).to include("has already been taken")
+    end
+
+    it "requires a unique email regardless of case" do
+      create(:user, email: "member@example.com")
+      user = build(:user, email: "MEMBER@example.com")
+
+      expect(user).not_to be_valid
+      expect(user.errors[:email]).to include("has already been taken")
+    end
+
+    it "requires a valid email format" do
+      user = build(:user, email: "invalid-email")
+
+      expect(user).not_to be_valid
+      expect(user.errors[:email]).to include("is invalid")
+    end
+
+    it "requires an email with at most 255 characters" do
+      email = "#{'a' * 244}@example.com"
+      user = build(:user, email:)
+
+      expect(user).not_to be_valid
+      expect(user.errors[:email]).to include("is too long (maximum is 255 characters)")
+    end
+
     it "requires a password" do
       user = described_class.new(email: "member@example.com", role: :member)
 
@@ -73,6 +104,16 @@ RSpec.describe User, type: :model do
 
       expect(user).not_to be_valid
       expect(user.errors[:password]).to include("must include lowercase letters, uppercase letters, and numbers")
+    end
+  end
+
+  describe "normalization" do
+    it "strips and downcases email before validation" do
+      user = build(:user, email: "  MEMBER@Example.COM  ")
+
+      user.valid?
+
+      expect(user.email).to eq("member@example.com")
     end
   end
 end

@@ -9,6 +9,13 @@ class User < ApplicationRecord
     librarian: 1
   }
 
+  normalizes :email, with: ->(email) { email.strip.downcase }
+
+  validates :email,
+            presence: true,
+            uniqueness: { case_sensitive: false },
+            length: { maximum: 255 },
+            format: { with: URI::MailTo::EMAIL_REGEXP }
   validates :password, length: { in: 8..16 }, allow_blank: true
   validate :password_complexity
 
