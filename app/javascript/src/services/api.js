@@ -1,0 +1,32 @@
+export function csrfToken() {
+  return document.querySelector("meta[name='csrf-token']")?.content
+}
+
+export async function apiRequest(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken(),
+      ...options.headers,
+    },
+  })
+
+  const contentType = response.headers.get("content-type") || ""
+  const data = contentType.includes("application/json") ? await response.json() : null
+
+  if (!response.ok) {
+    throw { response, data }
+  }
+
+  return data
+}
+
+export function currentSession() {
+  return apiRequest("/api/session")
+}
+
+export function logoutUser() {
+  return apiRequest("/users/sign_out", { method: "DELETE" })
+}

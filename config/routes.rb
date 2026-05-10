@@ -5,6 +5,9 @@ Rails.application.routes.draw do
   end
 
   root "home#index"
+  get "signup", to: "home#index"
+  get "login", to: "home#index"
+  get "books", to: "home#index"
 
   devise_for :users, controllers: {
     sessions: "users/sessions",
