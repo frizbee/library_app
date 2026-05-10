@@ -93,28 +93,48 @@ export default function BooksPage() {
                 </p>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-5 lg:grid-cols-2">
                 {books.map((book) => (
-                  <article className="rounded-2xl border border-slate-200 p-5 transition hover:border-blue-200 hover:shadow-md" key={book.id}>
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <h2 className="text-lg font-bold text-slate-950">{book.title}</h2>
-                        <p className="mt-1 text-sm text-slate-600">by {book.author}</p>
+                  <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:border-blue-200 hover:shadow-lg" key={book.id}>
+                    <div className="grid gap-0 sm:grid-cols-[150px_1fr]">
+                      <div className="bg-slate-900 p-4">
+                        <div className="mx-auto aspect-[2/3] max-w-[150px] overflow-hidden rounded-xl bg-slate-800 shadow-lg ring-1 ring-white/10">
+                          <img
+                            alt={`${book.title} cover`}
+                            className="h-full w-full object-cover"
+                            height="240"
+                            loading="lazy"
+                            src={`https://loremflickr.com/320/240/library,book?lock=${book.id}`}
+                            width="320"
+                          />
+                        </div>
                       </div>
-                      <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                        {book.genre}
-                      </span>
+
+                      <div className="flex flex-col justify-between p-5">
+                        <div>
+                          <div className="flex items-start justify-between gap-4">
+                            <div>
+                              <h2 className="text-xl font-bold leading-tight text-slate-950">{book.title}</h2>
+                              <p className="mt-2 text-sm text-slate-600">by {book.author}</p>
+                            </div>
+                            <span className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                              {book.genre}
+                            </span>
+                          </div>
+                        </div>
+
+                        <dl className="mt-6 grid grid-cols-2 gap-3 text-sm">
+                          <div className="rounded-xl bg-slate-50 p-3">
+                            <dt className="text-slate-500">ISBN</dt>
+                            <dd className="mt-1 break-words font-semibold text-slate-800">{book.isbn}</dd>
+                          </div>
+                          <div className="rounded-xl bg-slate-50 p-3">
+                            <dt className="text-slate-500">Copies</dt>
+                            <dd className="mt-1 font-semibold text-slate-800">{book.total_copies}</dd>
+                          </div>
+                        </dl>
+                      </div>
                     </div>
-                    <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-                      <div className="rounded-xl bg-slate-50 p-3">
-                        <dt className="text-slate-500">ISBN</dt>
-                        <dd className="mt-1 font-semibold text-slate-800">{book.isbn}</dd>
-                      </div>
-                      <div className="rounded-xl bg-slate-50 p-3">
-                        <dt className="text-slate-500">Copies</dt>
-                        <dd className="mt-1 font-semibold text-slate-800">{book.total_copies}</dd>
-                      </div>
-                    </dl>
                   </article>
                 ))}
               </div>
