@@ -42,17 +42,3 @@ export function logoutUser() {
 export function fetchBooks(page = 1) {
   return apiRequest(`/api/books?page=${page}`)
 }
-
-export async function fetchAllBooks() {
-  const books = []
-  let page = 1
-
-  while (page) {
-    const data = await fetchBooks(page)
-
-    books.push(...data.books)
-    page = data.pagination.next_page
-  }
-
-  return books
-}
