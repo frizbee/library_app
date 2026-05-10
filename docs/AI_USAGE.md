@@ -773,3 +773,677 @@ bundle exec rspec spec/requests/users/registrations_spec.rb spec/models spec/req
 Result:
 42 examples, 0 failures
 ```
+in plan mode prompt:
+```txt
+plan book controller with policy, member can only view books, librarian can create, edit, update, delete (full CRUD)
+```
+
+response:
+```txt
+I’ll inspect the current routes, policies, book model/specs, and controller structure in read-only mode, then give you an implementation plan for Book CRUD with Pundit authorization.
+→ Read config/routes.rb [offset=1, limit=200]
+→ Read app/policies/application_policy.rb [offset=1, limit=220]
+✱ Glob "app/policies/**/*.rb" in . (1 match)
+✱ Glob "app/controllers/**/*.rb" in . (5 matches)
+→ Read app/models/book.rb [offset=1, limit=180]
+→ Read spec/models/book_spec.rb [offset=1, limit=260]
+→ Read app/controllers/application_controller.rb [offset=1, limit=120]
+→ Read app/models/user.rb [offset=1, limit=180]
+Plan
+1. Add Pundit To ApplicationController
+Include Pundit globally:
+include Pundit::Authorization
+Add JSON handling for unauthorized actions:
+rescue_from Pundit::NotAuthorizedError, with: :user_not_authorized
+Return:
+{ "error": "You are not authorized to perform this action" }
+With status:
+403 Forbidden
+2. Add Book Routes
+Inside the existing api namespace:
+namespace :api do
+  resource :session, only: :show
+  resources :books
+end
+This creates full CRUD routes:
+GET    /api/books
+GET    /api/books/:id
+POST   /api/books
+PATCH  /api/books/:id
+PUT    /api/books/:id
+DELETE /api/books/:id
+3. Create Api::BooksController
+Controller actions:
+index
+show
+create
+update
+destroy
+No separate new/edit actions are needed for an API controller.
+Behavior:
+- index: list books
+- show: show one book
+- create: librarian only
+- update: librarian only
+- destroy: librarian only
+Authentication:
+- Members should be able to view books, so require login for all actions if this is an authenticated app:
+before_action :authenticate_user!
+Authorization:
+- Use Pundit for every action:
+authorize Book
+authorize @book
+Suggested controller structure:
+class Api::BooksController < ApplicationController
+  before_action :authenticate_user!
+  before_action :set_book, only: [:show, :update, :destroy]
+  def index
+    authorize Book
+    render json: Book.all
+  end
+  def show
+    authorize @book
+    render json: @book
+  end
+  def create
+    @book = Book.new(book_params)
+    authorize @book
+    if @book.save
+      render json: @book, status: :created
+    else
+      render json: { errors: @book.errors.to_hash }, status: :unprocessable_entity
+    end
+  end
+  def update
+    authorize @book
+    if @book.update(book_params)
+      render json: @book
+    else
+      render json: { errors: @book.errors.to_hash }, status: :unprocessable_entity
+    end
+  end
+  def destroy
+    authorize @book
+    @book.destroy!
+    head :no_content
+  end
+  private
+  def set_book
+    @book = Book.find(params[:id])
+  end
+  def book_params
+    params.require(:book).permit(:title, :author, :genre, :isbn, :total_copies)
+  end
+end
+4. Create BookPolicy
+Rules:
+class BookPolicy < ApplicationPolicy
+  def index?
+    user.present?
+  end
+  def show?
+    user.present?
+  end
+  def create?
+    user&.librarian?
+  end
+  def update?
+    user&.librarian?
+  end
+  def destroy?
+    user&.librarian?
+  end
+end
+This means:
+- unauthenticated users cannot access book API
+- members can only view
+- librarians can view/create/update/delete
+5. Add Request Specs For Api::BooksController
+Create:
+spec/requests/api/books_spec.rb
+Test coverage:
+GET /api/books
+- unauthenticated user gets 401
+- member gets 200
+- librarian gets 200
+GET /api/books/:id
+- unauthenticated user gets 401
+- member gets 200
+- librarian gets 200
+POST /api/books
+- member gets 403 and book is not created
+- librarian creates book with valid params
+- librarian gets 422 with invalid params
+PATCH /api/books/:id
+- member gets 403 and book is not changed
+- librarian updates book with valid params
+- librarian gets 422 with invalid params
+DELETE /api/books/:id
+- member gets 403 and book is not deleted
+- librarian deletes book
+6. Add Policy Specs
+Create:
+spec/policies/book_policy_spec.rb
+Test:
+- member can index?
+- member can show?
+- member cannot create?
+- member cannot update?
+- member cannot destroy?
+- librarian can all CRUD actions
+- nil user cannot any action, if API requires login
+7. Optional Serializer Decision
+For now, render the model directly as JSON because the app does not yet have serializers.
+Later, if response shape needs consistency, add:
+app/serializers/book_serializer.rb
+But I would not add it yet unless needed.
+8. Verification
+Run:
+bundle exec rspec spec/policies/book_policy_spec.rb spec/requests/api/books_spec.rb
+Then:
+bundle exec rspec spec/models spec/requests spec/policies
+Clarification
+Should unauthenticated visitors be allowed to view books, or only logged-in members/librarians?
+Your wording says “member can only view books,” so my plan assumes users must be logged in to view books.
+```
+
+in build mode prompt:
+```txt
+implement books controller with policy, create private method librarian? with user&.librarian? and use it in create update destroy methods, rspec all methods/requests success and failing
+```
+
+response:
+```txt
+Thinking: Planning implementation steps
+I’m thinking about what needs to be done for the implementation. I need to include Pundit in the process. To generate it, I might use apply_patch. It seems wise to inspect and maybe verify the specs configuration as well. I’m also wondering about the directory for policy specs. Using proper tools will be essential here! Let's break down these tasks to ensure everything's covered effectively!
+I’ll implement the API books CRUD controller, Pundit policy, routes, and request/policy specs covering librarian success paths and member/invalid failure paths.
+# Todos
+[•] 
+Add Pundit handling and book routes
+[ ] 
+Add BookPolicy with librarian helper
+[ ] 
+Add Api::BooksController CRUD actions
+[ ] 
+Add request and policy specs
+[ ] 
+Run and fix affected specs
+→ Read app/controllers/application_controller.rb [offset=1, limit=120]
+→ Read config/routes.rb [offset=1, limit=100]
+→ Read app/policies/application_policy.rb [offset=1, limit=120]
+I’ll add Pundit authorization handling globally and expose /api/books as a REST resource inside the API namespace.
+← Patched app/controllers/application_controller.rb
+class ApplicationController < ActionController::Base
+  # Only allow modern browsers supporting webp images, web push, badges, import maps, CSS nesting, and CSS :has.
+  allow_browser versions: :modern
+end
+class ApplicationController < ActionController::Base
+  include Pundit::Authorization
+  # Only allow modern browsers supporting webp images, web push, badges, import maps, CSS nesting, and CSS :has.
+  allow_browser versions: :modern
+  rescue_from Pundit::NotAuthorizedError, with: :user_not_authorized
+  private
+  def user_not_authorized
+    render json: { error: "You are not authorized to perform this action" }, status: :forbidden
+  end
+end
+← Patched config/routes.rb
+Rails.application.routes.draw do
+  namespace :api do
+    resource :session, only: :show
+  end
+  root "home#index"
+Rails.application.routes.draw do
+  namespace :api do
+    resource :session, only: :show
+    resources :books
+  end
+  root "home#index"
+# Todos
+[✓] 
+Add Pundit handling and book routes
+[•] 
+Add BookPolicy with librarian helper
+[ ] 
+Add Api::BooksController CRUD actions
+[ ] 
+Add request and policy specs
+[ ] 
+Run and fix affected specs
+# Created app/policies/book_policy.rb
+class BookPolicy < ApplicationPolicy
+  def index?
+    user.present?
+  end
+  def show?
+    user.present?
+  end
+  def create?
+    librarian?
+  end
+  def update?
+    librarian?
+  end
+  def destroy?
+    librarian?
+  end
+  private
+  def librarian?
+    user&.librarian?
+  end
+end
+# Todos
+[✓] 
+Add Pundit handling and book routes
+[✓] 
+Add BookPolicy with librarian helper
+[•] 
+Add Api::BooksController CRUD actions
+[ ] 
+Add request and policy specs
+[ ] 
+Run and fix affected specs
+I’ll add Api::BooksController with authenticated index/show for members and librarian-only create/update/destroy via the policy.
+# Created app/controllers/api/books_controller.rb
+class Api::BooksController < ApplicationController
+  before_action :authenticate_user!
+  before_action :set_book, only: %i[show update destroy]
+  def index
+    authorize Book
+    render json: books_json(Book.order(:title))
+  end
+  def show
+    authorize @book
+    render json: book_json(@book)
+  end
+  def create
+    book = Book.new(book_params)
+    authorize book
+    if book.save
+      render json: book_json(book), status: :created
+    else
+      render json: { errors: book.errors.to_hash }, status: :unprocessable_entity
+    end
+  end
+  def update
+    authorize @book
+    if @book.update(book_params)
+      render json: book_json(@book)
+    else
+      render json: { errors: @book.errors.to_hash }, status: :unprocessable_entity
+    end
+  end
+  def destroy
+    authorize @book
+    @book.destroy!
+    head :no_content
+  end
+  private
+  def set_book
+    @book = Book.find(params[:id])
+  end
+  def book_params
+    params.require(:book).permit(:title, :author, :genre, :isbn, :total_copies)
+  end
+  def books_json(books)
+    books.map { |book| book_json(book) }
+  end
+  def book_json(book)
+    {
+      id: book.id,
+      title: book.title,
+      author: book.author,
+      genre: book.genre,
+      isbn: book.isbn,
+      total_copies: book.total_copies
+    }
+  end
+end
+# Todos
+[✓] 
+Add Pundit handling and book routes
+[✓] 
+Add BookPolicy with librarian helper
+[✓] 
+Add Api::BooksController CRUD actions
+[•] 
+Add request and policy specs
+[ ] 
+Run and fix affected specs
+I’ll add policy and request specs covering every controller action: success for authorized users plus authentication, authorization, not-found, and validation failures.
+# Created spec/policies/book_policy_spec.rb
+require "rails_helper"
+RSpec.describe BookPolicy do
+  subject(:policy) { described_class.new(user, book) }
+  let(:book) { build(:book) }
+  context "with no user" do
+    let(:user) { nil }
+    it "denies every action" do
+      expect(policy).not_to be_index
+      expect(policy).not_to be_show
+      expect(policy).not_to be_create
+      expect(policy).not_to be_update
+      expect(policy).not_to be_destroy
+    end
+  end
+  context "with a member" do
+    let(:user) { build(:user) }
+    it "allows viewing books" do
+      expect(policy).to be_index
+      expect(policy).to be_show
+    end
+    it "denies book management" do
+      expect(policy).not_to be_create
+      expect(policy).not_to be_update
+      expect(policy).not_to be_destroy
+    end
+  end
+  context "with a librarian" do
+    let(:user) { build(:user, :librarian) }
+    it "allows full CRUD access" do
+      expect(policy).to be_index
+      expect(policy).to be_show
+      expect(policy).to be_create
+      expect(policy).to be_update
+      expect(policy).to be_destroy
+    end
+  end
+end
+# Created spec/requests/api/books_spec.rb
+require "rails_helper"
+RSpec.describe "Api::Books", type: :request do
+  let(:member) { create(:user) }
+  let(:librarian) { create(:user, :librarian) }
+  let(:headers) { { "ACCEPT" => "application/json" } }
+  let(:valid_params) do
+    {
+      book: {
+        title: "The Bookbinder's Map",
+        author: "Iris Calloway",
+        genre: "Adventure",
+        isbn: "9780063021426",
+        total_copies: 6
+      }
+    }
+  end
+  let(:invalid_params) do
+    {
+      book: {
+        title: "",
+        author: "",
+        genre: "",
+        isbn: "invalid",
+        total_copies: -1
+      }
+    }
+  end
+  describe "GET /api/books" do
+    it "requires authentication" do
+      get api_books_path, headers: headers
+      expect(response).to have_http_status(:unauthorized)
+    end
+    it "allows a member to list books" do
+      book = create(:book, title: "A Reader's Compass")
+      sign_in member
+      get api_books_path, headers: headers
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body).to include(
+        hash_including(
+          "id" => book.id,
+          "title" => "A Reader's Compass",
+          "author" => book.author,
+          "genre" => book.genre,
+          "isbn" => book.isbn,
+          "total_copies" => book.total_copies
+        )
+      )
+    end
+    it "allows a librarian to list books" do
+      create(:book)
+      sign_in librarian
+      get api_books_path, headers: headers
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body.size).to eq(1)
+    end
+  end
+  describe "GET /api/books/:id" do
+    it "requires authentication" do
+      book = create(:book)
+      get api_book_path(book), headers: headers
+      expect(response).to have_http_status(:unauthorized)
+    end
+    it "allows a member to view a book" do
+      book = create(:book)
+      sign_in member
+      get api_book_path(book), headers: headers
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body).to include(
+        "id" => book.id,
+        "title" => book.title,
+        "author" => book.author,
+        "genre" => book.genre,
+        "isbn" => book.isbn,
+        "total_copies" => book.total_copies
+      )
+    end
+    it "returns not found for a missing book" do
+      sign_in member
+      expect do
+        get api_book_path(0), headers: headers
+      end.to raise_error(ActiveRecord::RecordNotFound)
+    end
+  end
+  describe "POST /api/books" do
+    it "requires authentication" do
+      expect do
+        post api_books_path, params: valid_params, headers: headers
+      end.not_to change(Book, :count)
+      expect(response).to have_http_status(:unauthorized)
+    end
+    it "prevents a member from creating a book" do
+      sign_in member
+      expect do
+        post api_books_path, params: valid_params, headers: headers
+      end.not_to change(Book, :count)
+      expect(response).to have_http_status(:forbidden)
+      expect(response.parsed_body).to eq("error" => "You are not authorized to perform this action")
+    end
+    it "allows a librarian to create a book" do
+      sign_in librarian
+      expect do
+        post api_books_path, params: valid_params, headers: headers
+      end.to change(Book, :count).by(1)
+      book = Book.find_by!(isbn: "9780063021426")
+      expect(response).to have_http_status(:created)
+      expect(response.parsed_body).to include(
+        "id" => book.id,
+        "title" => "The Bookbinder's Map",
+        "author" => "Iris Calloway",
+        "genre" => "Adventure",
+        "isbn" => "9780063021426",
+        "total_copies" => 6
+      )
+    end
+    it "returns validation errors for invalid librarian params" do
+      sign_in librarian
+      expect do
+        post api_books_path, params: invalid_params, headers: headers
+      end.not_to change(Book, :count)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body["errors"]).to include("title", "author", "genre", "isbn", "total_copies")
+    end
+  end
+  describe "PATCH /api/books/:id" do
+    it "requires authentication" do
+      book = create(:book)
+      patch api_book_path(book), params: { book: { title: "Updated Title" } }, headers: headers
+      expect(response).to have_http_status(:unauthorized[118;1:3u)
+      expect(book.reload.title).not_to eq("Updated Title")
+    end
+    it "prevents a member from updating a book" do
+      book = create(:book)
+      sign_in member
+      patch api_book_path(book), params: { book: { title: "Updated Title" } }, headers: headers
+      expect(response).to have_http_status(:forbidden)
+      expect(book.reload.title).not_to eq("Updated Title")
+    end
+    it "allows a librarian to update a book" do
+      book = create(:book)
+      sign_in librarian
+      patch api_book_path(book), params: { book: { title: "Updated Title" } }, headers: headers
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["title"]).to eq("Updated Title")
+      expect(book.reload.title).to eq("Updated Title")
+    end
+    it "returns validation errors for invalid librarian params" do
+      book = create(:book)
+      sign_in librarian
+      patch api_book_path(book), params: { book: { isbn: "invalid" } }, headers: headers
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body["errors"]).to include("isbn")
+      expect(book.reload.isbn).not_to eq("invalid")
+    end
+  end
+  describe "PUT /api/books/:id" do
+    it "allows a librarian to update a book" do
+      book = create(:book)
+      sign_in librarian
+      put api_book_path(book), params: { book: { total_copies: 10 } }, headers: headers
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["total_copies"]).to eq(10)
+      expect(book.reload.total_copies).to eq(10)
+    end
+  end
+  describe "DELETE /api/books/:id" do
+    it "requires authentication" do
+      book = create(:book)
+      expect do
+        delete api_book_path(book), headers: headers
+      end.not_to change(Book, :count)
+      expect(response).to have_http_status(:unauthorized)
+    end
+    it "prevents a member from deleting a book" do
+      book = create(:book)
+      sign_in member
+      expect do
+        delete api_book_path(book), headers: headers
+      end.not_to change(Book, :count)
+      expect(response).to have_http_status(:forbidden)
+    end
+    it "allows a librarian to delete a book" do
+      book = create(:book)
+      sign_in librarian
+      expect do
+        delete api_book_path(book), headers: headers
+      end.to change(Book, :count).by(-1)
+      expect(response).to have_http_status(:no_content)
+    end
+  end
+end
+# Todos
+[✓] 
+Add Pundit handling and book routes
+[✓] 
+Add BookPolicy with librarian helper
+[✓] 
+Add Api::BooksController CRUD actions
+[✓] 
+Add request and policy specs
+[•] 
+Run and fix affected specs
+The controller, policy, and specs are in place. I’ll run the new specs first, then the broader affected suite.
+# Runs new book policy and request specs
+$ bundle exec rspec spec/policies/book_policy_spec.rb spec/requests/api/books_spec.rb
+.........F............
+Failures:
+  1) Api::Books GET /api/books/:id returns not found for a missing book
+     Failure/Error:
+       expect do
+         get api_book_path(0), headers: headers
+       end.to raise_error(ActiveRecord::RecordNotFound)
+…
+Click to expand
+Thinking: Debugging Rails 404s
+I'm considering that when I see "handles not found", it likely refers to a 404 error in my Rails application. I need to update the spec to properly expect this "not found" scenario. Making sure the tests reflect the actual behavior is crucial, so I can confidently address any 404 issues. I think this will help catch potential errors more effectively in the specific cases where resources are missing. Let’s finalize those updates!
+Rails is converting missing records to a 404 response in request specs, so I’ll align that failing spec with the actual controller behavior instead of expecting an exception.
+← Patched spec/requests/api/books_spec.rb
+  it "returns not found for a missing book" do
+    sign_in member
+    expect do
+      get api_book_path(0), headers: headers
+    end.to raise_error(ActiveRecord::RecordNotFound)
+  end
+end
+describe "POST /api/books" do
+  it "returns not found for a missing book" do
+    sign_in member
+    get api_book_path(0), headers: headers
+    expect(response).to have_http_status(:not_found)
+  end
+end
+describe "POST /api/books" do
+# Runs affected specs for books feature
+$ bundle exec rspec spec/policies/book_policy_spec.rb spec/requests/api/books_spec.rb spec/models spec/requests spec/policies
+................................................................
+Finished in 1.9 seconds (files took 2.23 seconds to load)
+64 examples, 0 failures
+# Todos
+[✓] 
+Add Pundit handling and book routes
+[✓] 
+Add BookPolicy with librarian helper
+[✓] 
+Add Api::BooksController CRUD actions
+[✓] 
+Add request and policy specs
+[✓] 
+Run and fix affected specs
+# Shows diff for books CRUD feature
+$ git diff -- app/controllers/application_controller.rb app/controllers/api/books_controller.rb app/policies/book_policy.rb config/routes.rb spec/policies/book_policy_spec.rb spec/requests/api/books_spec.rb
+diff --git a/app/controllers/application_controller.rb b/app/controllers/application_controller.rb
+index 0d95db2..9e5ac1d 100644
+--- a/app/controllers/application_controller.rb
++++ b/app/controllers/application_controller.rb
+@@ -1,4 +1,14 @@
+ class ApplicationController < ActionController::Base
++  include Pundit::Authorization
++
+   # Only allow modern browsers supporting webp images, web push, badges, import maps, CSS nesting, and CSS :has.
+   allow_browser versions: :modern
+…
+Click to expand
+Implemented API book CRUD with Pundit authorization.
+Added:
+- app/controllers/api/books_controller.rb
+- app/policies/book_policy.rb
+- spec/requests/api/books_spec.rb
+- spec/policies/book_policy_spec.rb
+Updated:
+- config/routes.rb
+  - added resources :books under namespace :api
+- app/controllers/application_controller.rb
+  - included Pundit
+  - added Pundit::NotAuthorizedError JSON handling
+Routes now include:
+- GET /api/books
+- GET /api/books/:id
+- POST /api/books
+- PATCH /api/books/:id
+- PUT /api/books/:id
+- DELETE /api/books/:id
+Authorization behavior:
+- unauthenticated users get 401
+- members can only index and show
+- librarians can index, show, create, update, and destroy
+- forbidden actions return 403
+BookPolicy includes the requested private method:
+def librarian?
+  user&.librarian?
+end
+Verified:
+bundle exec rspec spec/policies/book_policy_spec.rb spec/requests/api/books_spec.rb spec/models spec/requests spec/policies
+Result:
+64 examples, 0 failures
+```
+
+

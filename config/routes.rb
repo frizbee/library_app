@@ -1,6 +1,7 @@
 Rails.application.routes.draw do
   namespace :api do
     resource :session, only: :show
+    resources :books
   end
 
   root "home#index"

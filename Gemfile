@@ -57,6 +57,9 @@ group :development, :test do
   gem "factory_bot_rails", "~> 6.5"
   gem "faker", "~> 3.8"
   gem "shoulda-matchers", "~> 7.0"
+
+  gem "pry-rails"
+  gem "pry-byebug"
 end
 
 group :development do
@@ -64,6 +67,9 @@ group :development do
   gem "web-console"
   # Help ti find N+1 queries
   gem "bullet", "~> 8.1"
+  gem "pry-remote"
+  # added because failing load pry-remote
+  gem "readline-ext"
 end
 
 gem "vite_rails", "~> 3.11"
