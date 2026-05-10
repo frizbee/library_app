@@ -10,9 +10,25 @@ class Users::RegistrationsController < Devise::RegistrationsController
   # end
 
   # POST /resource
-  # def create
-  #   super
-  # end
+  def create
+    build_resource(sign_up_params)
+
+    if resource.save
+      sign_up(resource_name, resource)
+      render json: {
+        message: "Registered successfully",
+        user: {
+          id: resource.id,
+          email: resource.email,
+          role: resource.role
+        }
+      }, status: :created
+    else
+      clean_up_passwords resource
+      set_minimum_password_length
+      render json: { errors: resource.errors.to_hash }, status: :unprocessable_entity
+    end
+  end
 
   # GET /resource/edit
   # def edit
