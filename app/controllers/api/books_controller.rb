@@ -4,8 +4,9 @@ class Api::BooksController < ApplicationController
 
   def index
     authorize Book
+    books_scope = BooksSearchQuery.new(Book.all, params[:q]).call.order(:title)
 
-    pagy, books = pagy(:offset, Book.order(:title), limit: 6)
+    pagy, books = pagy(:offset, books_scope, limit: 5)
 
     render json: {
       books: books_json(books),

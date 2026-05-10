@@ -92,6 +92,77 @@ RSpec.describe "Api::Books", type: :request do
         "previous_page" => 1
       )
     end
+
+    it "searches books by title" do
+      matching_book = create(:book, title: "The Silent Archive", isbn: "9780143127741")
+      create(:book, title: "Paper Lantern Road", isbn: "9780525559474")
+
+      sign_in member
+      get api_books_path, params: { q: "silent" }, headers: headers
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["books"]).to contain_exactly(
+        hash_including("id" => matching_book.id, "title" => "The Silent Archive")
+      )
+      expect(response.parsed_body["pagination"]).to include("total_count" => 1)
+    end
+
+    it "searches books by author" do
+      matching_book = create(:book, title: "The Bookbinder's Map", author: "Iris Calloway", isbn: "9780063021426")
+      create(:book, title: "Borrowed Kingdoms", author: "Theo Carver", isbn: "9781250313195")
+
+      sign_in member
+      get api_books_path, params: { q: "calloway" }, headers: headers
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["books"]).to contain_exactly(
+        hash_including("id" => matching_book.id, "author" => "Iris Calloway")
+      )
+    end
+
+    it "searches books by isbn" do
+      matching_book = create(:book, title: "Catalog of Stars", isbn: "9780345539847")
+      create(:book, title: "Ink and Ash", isbn: "9780451492052")
+
+      sign_in member
+      get api_books_path, params: { q: "5539847" }, headers: headers
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["books"]).to contain_exactly(
+        hash_including("id" => matching_book.id, "isbn" => "9780345539847")
+      )
+    end
+
+    it "searches books by genre" do
+      matching_book = create(:book, title: "The Librarian of Glass", genre: "Fantasy", isbn: "9780316407045")
+      create(:book, title: "First Edition Lies", genre: "Crime", isbn: "9780062963673")
+
+      sign_in member
+      get api_books_path, params: { q: "fantasy" }, headers: headers
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["books"]).to contain_exactly(
+        hash_including("id" => matching_book.id, "genre" => "Fantasy")
+      )
+    end
+
+    it "returns an empty paginated response when search has no matches" do
+      create(:book, title: "The Reading Room", isbn: "9780525657743")
+
+      sign_in member
+      get api_books_path, params: { q: "no-match" }, headers: headers
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["books"]).to eq([])
+      expect(response.parsed_body["pagination"]).to include(
+        "page" => 1,
+        "per_page" => 5,
+        "total_count" => 0,
+        "total_pages" => 1,
+        "next_page" => nil,
+        "previous_page" => nil
+      )
+    end
   end
 
   describe "GET /api/books/:id" do
