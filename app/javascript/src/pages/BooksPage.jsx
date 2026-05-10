@@ -1,4 +1,36 @@
+import { useEffect, useState } from "react"
+import { fetchAllBooks } from "../services/api"
+
 export default function BooksPage() {
+  const [books, setBooks] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    let isMounted = true
+
+    fetchAllBooks()
+      .then((data) => {
+        if (isMounted) setBooks(data)
+      })
+      .catch((requestError) => {
+        if (!isMounted) return
+
+        if (requestError.response?.status === 401) {
+          setError("Please login to view the book collection.")
+        } else {
+          setError("Unable to load books. Please try again.")
+        }
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
   return (
     <div className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6 lg:px-8">
       <main className="mx-auto max-w-5xl rounded-3xl bg-white p-6 shadow-xl sm:p-10">
@@ -7,13 +39,58 @@ export default function BooksPage() {
             <p className="text-sm font-semibold uppercase tracking-[0.25em] text-blue-600">Collection</p>
             <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Books</h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-              Browse page placeholder. API-backed book listing can be connected here next.
+              Browse the library catalog loaded from the backend API.
             </p>
           </div>
           <a className="rounded-xl border border-slate-300 px-5 py-3 text-center font-semibold text-slate-800 transition hover:bg-slate-50" href="/">
             Back home
           </a>
         </div>
+
+        <section className="mt-10">
+          {isLoading ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm font-medium text-slate-600">
+              Loading books...
+            </div>
+          ) : error ? (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
+              <p className="font-semibold">{error}</p>
+              <a className="mt-4 inline-block rounded-xl bg-amber-600 px-5 py-3 font-semibold text-white transition hover:bg-amber-700" href="/login">
+                Login
+              </a>
+            </div>
+          ) : books.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm font-medium text-slate-600">
+              No books are available yet.
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {books.map((book) => (
+                <article className="rounded-2xl border border-slate-200 p-5 transition hover:border-blue-200 hover:shadow-md" key={book.id}>
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <h2 className="text-lg font-bold text-slate-950">{book.title}</h2>
+                      <p className="mt-1 text-sm text-slate-600">by {book.author}</p>
+                    </div>
+                    <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                      {book.genre}
+                    </span>
+                  </div>
+                  <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
+                    <div className="rounded-xl bg-slate-50 p-3">
+                      <dt className="text-slate-500">ISBN</dt>
+                      <dd className="mt-1 font-semibold text-slate-800">{book.isbn}</dd>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 p-3">
+                      <dt className="text-slate-500">Copies</dt>
+                      <dd className="mt-1 font-semibold text-slate-800">{book.total_copies}</dd>
+                    </div>
+                  </dl>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
       </main>
     </div>
   )
