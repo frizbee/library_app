@@ -42,7 +42,7 @@ RSpec.describe "Api::Books", type: :request do
       get api_books_path, headers: headers
 
       expect(response).to have_http_status(:success)
-      expect(response.parsed_body).to include(
+      expect(response.parsed_body["books"]).to include(
         hash_including(
           "id" => book.id,
           "title" => "A Reader's Compass",
@@ -61,7 +61,36 @@ RSpec.describe "Api::Books", type: :request do
       get api_books_path, headers: headers
 
       expect(response).to have_http_status(:success)
-      expect(response.parsed_body.size).to eq(1)
+      expect(response.parsed_body["books"].size).to eq(1)
+      expect(response.parsed_body["pagination"]).to include(
+        "page" => 1,
+        "per_page" => 5,
+        "total_count" => 1,
+        "total_pages" => 1,
+        "next_page" => nil,
+        "previous_page" => nil
+      )
+    end
+
+    it "paginates books at 5 records per page" do
+      6.times do |index|
+        create(:book, title: "Book #{index + 1}")
+      end
+
+      sign_in member
+      get api_books_path, params: { page: 2 }, headers: headers
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["books"].size).to eq(1)
+      expect(response.parsed_body["books"].first["title"]).to eq("Book 6")
+      expect(response.parsed_body["pagination"]).to include(
+        "page" => 2,
+        "per_page" => 5,
+        "total_count" => 6,
+        "total_pages" => 2,
+        "next_page" => nil,
+        "previous_page" => 1
+      )
     end
   end
 

@@ -5,7 +5,12 @@ class Api::BooksController < ApplicationController
   def index
     authorize Book
 
-    render json: books_json(Book.order(:title))
+    pagy, books = pagy(:offset, Book.order(:title), limit: 5)
+
+    render json: {
+      books: books_json(books),
+      pagination: pagination_json(pagy)
+    }
   end
 
   def show
@@ -64,6 +69,17 @@ class Api::BooksController < ApplicationController
       genre: book.genre,
       isbn: book.isbn,
       total_copies: book.total_copies
+    }
+  end
+
+  def pagination_json(pagy)
+    {
+      page: pagy.page,
+      per_page: pagy.limit,
+      total_count: pagy.count,
+      total_pages: pagy.pages,
+      next_page: pagy.next,
+      previous_page: pagy.previous
     }
   end
 end
