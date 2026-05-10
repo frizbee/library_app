@@ -1,10 +1,123 @@
 require 'rails_helper'
 
 RSpec.describe Book, type: :model do
-  it "is valid with book attributes" do
-    book = build(:book)
+  describe "validations" do
+    it "is valid with book attributes" do
+      book = build(:book)
 
-    expect(book).to be_valid
+      expect(book).to be_valid
+    end
+
+    it "requires a title" do
+      book = build(:book, title: nil)
+
+      expect(book).not_to be_valid
+      expect(book.errors[:title]).to include("can't be blank")
+    end
+
+    it "requires a title with at most 255 characters" do
+      book = build(:book, title: "a" * 256)
+
+      expect(book).not_to be_valid
+      expect(book.errors[:title]).to include("is too long (maximum is 255 characters)")
+    end
+
+    it "requires an author" do
+      book = build(:book, author: nil)
+
+      expect(book).not_to be_valid
+      expect(book.errors[:author]).to include("can't be blank")
+    end
+
+    it "requires an author with at most 255 characters" do
+      book = build(:book, author: "a" * 256)
+
+      expect(book).not_to be_valid
+      expect(book.errors[:author]).to include("is too long (maximum is 255 characters)")
+    end
+
+    it "requires a genre" do
+      book = build(:book, genre: nil)
+
+      expect(book).not_to be_valid
+      expect(book.errors[:genre]).to include("can't be blank")
+    end
+
+    it "requires a genre with at most 100 characters" do
+      book = build(:book, genre: "a" * 101)
+
+      expect(book).not_to be_valid
+      expect(book.errors[:genre]).to include("is too long (maximum is 100 characters)")
+    end
+
+    it "requires an isbn" do
+      book = build(:book, isbn: nil)
+
+      expect(book).not_to be_valid
+      expect(book.errors[:isbn]).to include("can't be blank")
+    end
+
+    it "requires a unique isbn" do
+      create(:book, isbn: "9780134456478")
+      book = build(:book, isbn: "9780134456478")
+
+      expect(book).not_to be_valid
+      expect(book.errors[:isbn]).to include("has already been taken")
+    end
+
+    it "requires a valid ISBN-10 or ISBN-13 format" do
+      book = build(:book, isbn: "INVALID")
+
+      expect(book).not_to be_valid
+      expect(book.errors[:isbn]).to include("must be a valid ISBN-10 or ISBN-13")
+    end
+
+    it "accepts an ISBN-10 ending with X" do
+      book = build(:book, isbn: "030640615X")
+
+      expect(book).to be_valid
+    end
+
+    it "requires total copies" do
+      book = build(:book, total_copies: nil)
+
+      expect(book).not_to be_valid
+      expect(book.errors[:total_copies]).to include("can't be blank")
+    end
+
+    it "requires total copies to be an integer" do
+      book = build(:book, total_copies: 1.5)
+
+      expect(book).not_to be_valid
+      expect(book.errors[:total_copies]).to include("must be an integer")
+    end
+
+    it "requires total copies to be greater than or equal to zero" do
+      book = build(:book, total_copies: -1)
+
+      expect(book).not_to be_valid
+      expect(book.errors[:total_copies]).to include("must be greater than or equal to 0")
+    end
+  end
+
+  describe "normalization" do
+    it "strips title, author, and genre" do
+      book = build(:book, title: "  Title  ", author: "  Author  ", genre: "  Genre  ")
+
+      book.valid?
+
+      expect(book.title).to eq("Title")
+      expect(book.author).to eq("Author")
+      expect(book.genre).to eq("Genre")
+    end
+
+    it "removes spaces and hyphens from isbn and upcases it" do
+      book = build(:book, isbn: "0-306-40615-x")
+
+      book.valid?
+
+      expect(book.isbn).to eq("030640615X")
+    end
   end
 
   it "persists title, author, genre, isbn, and total copies" do

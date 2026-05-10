@@ -11,3 +11,5 @@ User.find_or_initialize_by(email: "member@example.com").tap do |user|
   user.role = :member
   user.save!
 end
+
+load Rails.root.join("db/seeds/books.rb")
