@@ -1,3 +1,6 @@
+import { useState } from "react"
+import { loginUser } from "../services/api"
+
 const authFields = {
   login: [
     { id: "email", label: "Email", type: "email", placeholder: "member@example.com" },
@@ -12,14 +15,37 @@ const authFields = {
 
 export default function AuthForm({ mode }) {
   const isSignup = mode === "signup"
+  const [error, setError] = useState(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const title = isSignup ? "Create your account" : "Welcome back"
   const description = isSignup
     ? "Register as a library member and start exploring available books."
     : "Login to continue to your library account."
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
-    window.location.href = "/"
+
+    if (isSignup) {
+      window.location.href = "/"
+      return
+    }
+
+    const formData = new FormData(event.currentTarget)
+    setError(null)
+    setIsSubmitting(true)
+
+    try {
+      await loginUser({
+        email: formData.get("email"),
+        password: formData.get("password"),
+      })
+
+      window.location.href = "/"
+    } catch (requestError) {
+      setError(requestError.data?.error || "Unable to login with those credentials")
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -50,6 +76,12 @@ export default function AuthForm({ mode }) {
             </div>
 
             <form className="space-y-5" onSubmit={handleSubmit}>
+              {error ? (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+                  {error}
+                </p>
+              ) : null}
+
               {authFields[mode].map((field) => (
                 <label className="block" htmlFor={field.id} key={field.id}>
                   <span className="mb-2 block text-sm font-medium text-slate-800">{field.label}</span>
@@ -64,8 +96,8 @@ export default function AuthForm({ mode }) {
                 </label>
               ))}
 
-              <button className="w-full rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-200" type="submit">
-                {isSignup ? "Create account" : "Login"}
+              <button className="w-full rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-blue-300" disabled={isSubmitting} type="submit">
+                {isSubmitting ? "Please wait..." : isSignup ? "Create account" : "Login"}
               </button>
             </form>
 

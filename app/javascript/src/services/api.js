@@ -27,6 +27,13 @@ export function currentSession() {
   return apiRequest("/api/session")
 }
 
+export function loginUser({ email, password }) {
+  return apiRequest("/users/sign_in", {
+    method: "POST",
+    body: JSON.stringify({ user: { email, password } }),
+  })
+}
+
 export function logoutUser() {
   return apiRequest("/users/sign_out", { method: "DELETE" })
 }

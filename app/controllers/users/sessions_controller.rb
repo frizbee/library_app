@@ -9,14 +9,30 @@ class Users::SessionsController < Devise::SessionsController
   # end
 
   # POST /resource/sign_in
-  # def create
-  #   super
-  # end
+  def create
+    user = warden.authenticate(scope: resource_name)
+
+    if user
+      sign_in(resource_name, user)
+      render json: {
+        message: "Logged in successfully",
+        user: {
+          id: user.id,
+          email: user.email,
+          role: user.role
+        }
+      }
+    else
+      render json: { error: "Invalid email or password" }, status: :unauthorized
+    end
+  end
 
   # DELETE /resource/sign_out
-  # def destroy
-  #   super
-  # end
+  def destroy
+    sign_out(resource_name)
+
+    render json: { message: "Logged out successfully" }
+  end
 
   # protected
 
