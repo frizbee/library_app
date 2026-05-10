@@ -39,8 +39,12 @@ export function logoutUser() {
   return apiRequest("/users/sign_out", { method: "DELETE" })
 }
 
-export function fetchBooks(page = 1) {
-  return apiRequest(`/api/books?page=${page}`)
+export function fetchBooks({ page = 1, q = "" } = {}) {
+  const params = new URLSearchParams({ page })
+
+  if (q.trim()) params.set("q", q.trim())
+
+  return apiRequest(`/api/books?${params}`)
 }
 
 export function fetchBook(id) {

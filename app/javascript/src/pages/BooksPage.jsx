@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import BookCard from "../components/BookCard"
+import BookSearchForm from "../components/BookSearchForm"
 import { currentSession, fetchBooks } from "../services/api"
 
 function pageFromUrl() {
@@ -9,17 +10,33 @@ function pageFromUrl() {
   return Number.isInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1
 }
 
-function updatePageUrl(page) {
+function queryFromUrl() {
+  return new URLSearchParams(window.location.search).get("q") || ""
+}
+
+function updateBooksUrl({ page, q }) {
   const url = new URL(window.location.href)
 
-  url.searchParams.set("page", page)
-  window.history.pushState({ page }, "", url)
+  if (q.trim()) {
+    url.searchParams.set("q", q.trim())
+  } else {
+    url.searchParams.delete("q")
+  }
+
+  if (page > 1) {
+    url.searchParams.set("page", page)
+  } else {
+    url.searchParams.delete("page")
+  }
+
+  window.history.pushState({ page, q }, "", url)
 }
 
 export default function BooksPage() {
   const [books, setBooks] = useState([])
   const [pagination, setPagination] = useState(null)
   const [page, setPage] = useState(pageFromUrl)
+  const [query, setQuery] = useState(queryFromUrl)
   const [user, setUser] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -27,6 +44,7 @@ export default function BooksPage() {
   useEffect(() => {
     function handlePopState() {
       setPage(pageFromUrl())
+      setQuery(queryFromUrl())
     }
 
     window.addEventListener("popstate", handlePopState)
@@ -58,7 +76,7 @@ export default function BooksPage() {
     setIsLoading(true)
     setError(null)
 
-    fetchBooks(page)
+    fetchBooks({ page, q: query })
       .then((data) => {
         if (!isMounted) return
 
@@ -81,13 +99,21 @@ export default function BooksPage() {
     return () => {
       isMounted = false
     }
-  }, [page])
+  }, [page, query])
 
   function goToPage(nextPage) {
     if (!nextPage || nextPage === page || isLoading) return
 
-    updatePageUrl(nextPage)
+    updateBooksUrl({ page: nextPage, q: query })
     setPage(nextPage)
+  }
+
+  function handleSearch(nextQuery) {
+    const normalizedQuery = nextQuery.trim()
+
+    updateBooksUrl({ page: 1, q: normalizedQuery })
+    setQuery(normalizedQuery)
+    setPage(1)
   }
 
   const pageNumbers = pagination
@@ -118,6 +144,8 @@ export default function BooksPage() {
           </div>
         </div>
 
+        <BookSearchForm isLoading={isLoading} onSubmit={handleSearch} query={query} />
+
         <section className="mt-10">
           {isLoading ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm font-medium text-slate-600">
@@ -132,7 +160,7 @@ export default function BooksPage() {
             </div>
           ) : books.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm font-medium text-slate-600">
-              No books are available yet.
+              {query ? "No books match your search." : "No books are available yet."}
             </div>
           ) : (
             <>
