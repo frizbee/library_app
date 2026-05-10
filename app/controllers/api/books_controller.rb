@@ -5,7 +5,7 @@ class Api::BooksController < ApplicationController
   def index
     authorize Book
 
-    pagy, books = pagy(:offset, Book.order(:title), limit: 5)
+    pagy, books = pagy(:offset, Book.order(:title), limit: 6)
 
     render json: {
       books: books_json(books),
