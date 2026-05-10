@@ -2,12 +2,38 @@ import { useEffect, useState } from "react"
 import BookCard from "../components/BookCard"
 import { fetchBooks } from "../services/api"
 
+function pageFromUrl() {
+  const pageParam = new URLSearchParams(window.location.search).get("page")
+  const parsedPage = Number.parseInt(pageParam, 10)
+
+  return Number.isInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1
+}
+
+function updatePageUrl(page) {
+  const url = new URL(window.location.href)
+
+  url.searchParams.set("page", page)
+  window.history.pushState({ page }, "", url)
+}
+
 export default function BooksPage() {
   const [books, setBooks] = useState([])
   const [pagination, setPagination] = useState(null)
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useState(pageFromUrl)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
+
+  useEffect(() => {
+    function handlePopState() {
+      setPage(pageFromUrl())
+    }
+
+    window.addEventListener("popstate", handlePopState)
+
+    return () => {
+      window.removeEventListener("popstate", handlePopState)
+    }
+  }, [])
 
   useEffect(() => {
     let isMounted = true
@@ -43,6 +69,7 @@ export default function BooksPage() {
   function goToPage(nextPage) {
     if (!nextPage || nextPage === page || isLoading) return
 
+    updatePageUrl(nextPage)
     setPage(nextPage)
   }
 
