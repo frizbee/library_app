@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import BookCard from "../components/BookCard"
-import { fetchBooks } from "../services/api"
+import { currentSession, fetchBooks } from "../services/api"
 
 function pageFromUrl() {
   const pageParam = new URLSearchParams(window.location.search).get("page")
@@ -20,6 +20,7 @@ export default function BooksPage() {
   const [books, setBooks] = useState([])
   const [pagination, setPagination] = useState(null)
   const [page, setPage] = useState(pageFromUrl)
+  const [user, setUser] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
 
@@ -32,6 +33,22 @@ export default function BooksPage() {
 
     return () => {
       window.removeEventListener("popstate", handlePopState)
+    }
+  }, [])
+
+  useEffect(() => {
+    let isMounted = true
+
+    currentSession()
+      .then((data) => {
+        if (isMounted) setUser(data.user)
+      })
+      .catch(() => {
+        if (isMounted) setUser(null)
+      })
+
+    return () => {
+      isMounted = false
     }
   }, [])
 
@@ -76,6 +93,7 @@ export default function BooksPage() {
   const pageNumbers = pagination
     ? Array.from({ length: pagination.total_pages }, (_, index) => index + 1)
     : []
+  const canManageBooks = user?.role === "librarian"
 
   return (
     <div className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6 lg:px-8">
@@ -83,14 +101,21 @@ export default function BooksPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.25em] text-blue-600">Collection</p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Books</h1>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Book Mangement</h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
               Browse the library catalog, {pagination && <> {pagination.per_page}</>} books per page.
             </p>
           </div>
-          <a className="rounded-xl border border-slate-300 px-5 py-3 text-center font-semibold text-slate-800 transition hover:bg-slate-50" href="/">
-            Back home
-          </a>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            {canManageBooks ? (
+              <a className="rounded-xl bg-blue-600 px-5 py-3 text-center font-semibold text-white transition hover:bg-blue-700" href="/books/new">
+                Add book
+              </a>
+            ) : null}
+            <a className="rounded-xl border border-slate-300 px-5 py-3 text-center font-semibold text-slate-800 transition hover:bg-slate-50" href="/">
+              Back home
+            </a>
+          </div>
         </div>
 
         <section className="mt-10">
@@ -123,7 +148,7 @@ export default function BooksPage() {
 
               <div className="grid gap-5 lg:grid-cols-2">
                 {books.map((book) => (
-                  <BookCard book={book} key={book.id} />
+                  <BookCard book={book} canManage={canManageBooks} key={book.id} />
                 ))}
               </div>
 

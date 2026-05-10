@@ -1,7 +1,7 @@
 import { resolveRoute } from "./routes"
 
 export default function App() {
-  const Page = resolveRoute(window.location.pathname)
+  const { Page, params } = resolveRoute(window.location.pathname)
 
-  return <Page />
+  return <Page params={params} />
 }

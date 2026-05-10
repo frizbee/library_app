@@ -7,6 +7,8 @@ Rails.application.routes.draw do
   root "home#index"
   get "signup", to: "home#index"
   get "login", to: "home#index"
+  get "books/new", to: "home#index"
+  get "books/:id/edit", to: "home#index"
   get "books", to: "home#index"
 
   devise_for :users, controllers: {

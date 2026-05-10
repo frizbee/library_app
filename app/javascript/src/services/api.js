@@ -42,3 +42,21 @@ export function logoutUser() {
 export function fetchBooks(page = 1) {
   return apiRequest(`/api/books?page=${page}`)
 }
+
+export function fetchBook(id) {
+  return apiRequest(`/api/books/${id}`)
+}
+
+export function createBook(book) {
+  return apiRequest("/api/books", {
+    method: "POST",
+    body: JSON.stringify({ book }),
+  })
+}
+
+export function updateBook(id, book) {
+  return apiRequest(`/api/books/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ book }),
+  })
+}

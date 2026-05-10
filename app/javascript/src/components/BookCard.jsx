@@ -1,4 +1,4 @@
-export default function BookCard({ book }) {
+export default function BookCard({ book, canManage = false }) {
   return (
     <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:border-blue-200 hover:shadow-lg">
       <div className="grid gap-0 sm:grid-cols-[150px_1fr]">
@@ -24,6 +24,11 @@ export default function BookCard({ book }) {
                 {book.genre}
               </span>
             </div>
+            {canManage ? (
+              <a className="mt-4 inline-block rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 transition hover:bg-slate-50" href={`/books/${book.id}/edit`}>
+                Edit book
+              </a>
+            ) : null}
           </div>
 
           <dl className="mt-6 grid grid-cols-2 gap-3 text-sm">
