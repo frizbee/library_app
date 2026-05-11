@@ -79,3 +79,7 @@ export function borrowBook(bookId) {
     body: JSON.stringify({ borrowing: { book_id: bookId } }),
   })
 }
+
+export function returnBook(borrowingId) {
+  return apiRequest(`/api/borrowings/${borrowingId}/return`, { method: "PATCH" })
+}

@@ -5191,3 +5191,559 @@ Verified:
 Both passed.
 Note: docs/AI_USAGE.md is modified in the worktree, but I did not touch it.
 ```
+
+prompt:
+```txt
+FE: for librarian role dashboard add button to return book, use already build endpoint /api/borrowing/:id/return. 
+BE: make sure once book has been returned, number of copies shold increment, update specs
+```
+
+response:
+```txt
+Thinking: Considering implementation steps
+I need to focus on implementing the necessary components. It sounds like inspecting services could be crucial here. Maybe I should look into the ReturnBookService specifically. I'll gather more details on this service and determine how it fits into the broader implementation. I'll make sure to check for any requirements or dependencies that might affect this process. This seems like an essential step to ensure everything runs smoothly!
+I’ll trace the existing return endpoint and book availability logic first, then wire the librarian dashboard button to refresh after a successful return.
+# Todos
+[•] 
+Inspect return endpoint and availability logic
+[ ] 
+Ensure backend return updates availability behavior and specs
+[ ] 
+Add frontend return API and librarian dashboard action
+[ ] 
+Run focused backend specs and frontend build
+→ Read app/models/book.rb [offset=1, limit=220]
+✱ Glob "app/services/**/*.rb" in . (1 match)
+→ Read spec/requests/api/borrowings_spec.rb [offset=1, limit=320]
+✱ Glob "spec/services/**/*.rb" in . (2 matches)
+✱ Glob "spec/models/**/*.rb" in . (3 matches)
+→ Read app/services/borrow_book_service.rb [offset=1, limit=220]
+→ Read spec/models/book_spec.rb [offset=1, limit=220]
+→ Read spec/services/borrow_book_service_spec.rb [offset=1, limit=260]
+→ Read app/policies/borrowing_policy.rb [offset=1, limit=220]
+Thinking: Considering ReturnBookService implementation
+I’m thinking about how the user expects the total number of copies to increment, while the existing model treats total copies as fixed. They mention only available copies should show available increments. Maybe I should add a ReturnBookService to handle this. There are lots of aspects to consider, like ensuring the return logic only updates the timestamp. I also need to check if I should treat already returned books differently. It’s a bit complex, so I want to keep things clear without overcomplicating.
+Thinking: Inspecting controllers for errors
+I need to check the controllers to see if there are any errors that need rescuing. It’s important to make sure everything is functioning correctly, so I want to inspect them carefully. I wonder if there are specific areas where errors are likely to occur or if it’s a more widespread issue. Once I identify any problems, I can come up with a plan to address them and improve overall performance. Detail-oriented checks will be essential here!
+The app already derives available copies from active borrowings, so returning a book increments availability by setting returned_at. I’ll keep that model behavior and route the endpoint through a small return service with specs.
+# Todos
+[✓] 
+Inspect return endpoint and availability logic
+[•] 
+Ensure backend return updates availability behavior and specs
+[ ] 
+Add frontend return API and librarian dashboard action
+[ ] 
+Run focused backend specs and frontend build
+# Created app/services/return_book_service.rb
+class ReturnBookService
+  Result = Struct.new(:success?, :borrowing, :errors, keyword_init: true)
+  def self.call(borrowing:)
+    new(borrowing:).call
+  end
+  def initialize(borrowing:)
+    @borrowing = borrowing
+  end
+  def call
+    borrowing.book.with_lock do
+      borrowing.update!(returned_at: Time.current) if borrowing.active?
+      success(borrowing)
+    end
+  rescue ActiveRecord::RecordInvalid => error
+    failure(error.record.errors.full_messages, error.record)
+  end
+  private
+  attr_reader :borrowing
+  def success(borrowing)
+    Result.new(success?: true, borrowing:, errors: [])
+  end
+  def failure(errors, borrowing = nil)
+    Result.new(success?: false, borrowing:, errors:)
+  end
+end
+← Patched app/controllers/api/borrowings_controller.rb
+def return
+  authorize @borrowing, :return?
+  @borrowing.update!(returned_at: Time.current)
+  render json: borrowing_json(@borrowing)
+end
+private
+def return
+  authorize @borrowing, :return?
+  result = ReturnBookService.call(borrowing: @borrowing)
+  if result.success?
+    render json: borrowing_json(result.borrowing)
+  else
+    render json: { errors: result.errors }, status: :unprocessable_entity
+  end
+end
+private
+# Created spec/services/return_book_service_spec.rb
+require "rails_helper"
+RSpec.describe ReturnBookService do
+  describe ".call" do
+    it "marks an active borrowing as returned" do
+      borrowing = create(:borrowing)
+      result = described_class.call(borrowing:)
+      expect(result).to be_success
+      expect(result.borrowing.returned_at).to be_present
+      expect(borrowing.reload.returned_at).to be_present
+    end
+    it "increments available copies by removing the active borrowing" do
+      book = create(:book, total_copies: 1)
+      borrowing = create(:borrowing, book:)
+      expect do
+        result = described_class.call(borrowing:)
+        expect(result).to be_success
+      end.to change { book.reload.available_copies }.from(0).to(1)
+    end
+    it "does not change available copies when the borrowing is already returned" do
+      book = create(:book, total_copies: 1)
+      borrowing = create(:borrowing, book:, returned_at: Time.current)
+      expect do
+        result = described_class.call(borrowing:)
+        expect(result).to be_success
+      end.not_to change { book.reload.available_copies }
+    end
+  end
+end
+← Patched spec/requests/api/dashboard_spec.rb
+        )
+      )
+      expect(response.parsed_body["active_borrowings"].to_s).not_to include(returned_borrowing.book.title)
+    end
+  end
+end
+        )
+      )
+      expect(response.parsed_body["active_borrowings"].to_s).not_to include(returned_borrowing.book.title)
+    end
+    it "removes a returned book from the librarian active borrowings dashboard" do
+      librarian = create(:user, :librarian)
+      borrowing = create(:borrowing, user: member, book: create(:book, total_copies: 1))
+      sign_in librarian
+      patch return_api_borrowing_path(borrowing), headers: headers
+      get api_dashboard_path, headers: headers
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["active_borrowings"]).to be_empty
+      expect(borrowing.book.reload.available_copies).to eq(1)
+    end
+  end
+end
+# Todos
+[✓] 
+Inspect return endpoint and availability logic
+[✓] 
+Ensure backend return updates availability behavior and specs
+[•] 
+Add frontend return API and librarian dashboard action
+[ ] 
+Run focused backend specs and frontend build
+The backend return path now uses a service and has focused availability specs. I’m adding the dashboard return button and refreshing dashboard data after success.
+← Patched app/javascript/src/services/api.js
+    method: "POST",
+    body: JSON.stringify({ borrowing: { book_id: bookId } }),
+  })
+}
+
+    method: "POST",
+    body: JSON.stringify({ borrowing: { book_id: bookId } }),
+  })
+}
+export function returnBook(borrowingId) {
+  return apiRequest(`/api/borrowings/${borrowingId}/return`, { method: "PATCH" })
+}
+← Patched app/javasc[118;1:3uript/src/pages/DashboardPage.jsx
+import { useEffect, useState } from "react"
+import { fetchDashboard } from "../services/api"
+function formatDate(value) {
+  if (!value) return "Not set"
+    </div>
+  )
+}
+function LibrarianDashboard({ dashboard }) {
+  const stats = dashboard.stats || {}
+  const activeBorrowings = dashboard.active_borrowings || []
+  const overdueMembers = dashboard.overdue_members || []
+                    </span>
+                  ) : null}
+                </div>
+                <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-slate-500">Borrowed by</dt>
+                    <dd className="mt-1 break-words font-semibold text-slate-800">{borrowing.user.email}</dd>
+export default function DashboardPage() {
+  const [dashboard, setDashboard] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    let isMounted = true
+    fetchDashboard()
+      .then((data) => {
+        if (isMounted) setDashboard(data)
+      })
+      .catch((requestError) => {
+        if (!isMounted) return
+        if (requestError.response?.status === 401) {
+          setError("Please login to view your dashboard.")
+        } else {
+          setError("Unable to load dashboard. Please try again.")
+        }
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false)
+      })
+      isMounted = false
+    }
+  }, [])
+  const isLibrarian = dashboard?.role === "librarian"
+  return (
+    <div className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-6xl rounded-3xl bg-white p-6 shadow-xl sm:p-10">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.25em] text-blue-600">Dashboard</p>
+                </a>
+              ) : null}
+            </div>
+          ) : isLibrarian ? (
+            <LibrarianDashboard dashboard={dashboard} />
+          ) : (
+            <MemberDashboard dashboard={dashboard} />
+          )}
+        </div>
+import { useEffect, useState } from "react"
+import NotificationToast from "../components/NotificationToast"
+import { fetchDashboard, returnBook } from "../services/api"
+function formatDate(value) {
+  if (!value) return "Not set"
+    </div>
+  )
+}
+function LibrarianDashboard({ dashboard, onReturnBook, returningBorrowingId }) {
+  const stats = dashboard.stats || {}
+  const activeBorrowings = dashboard.active_borrowings || []
+  const overdueMembers = dashboard.overdue_members || []
+                    </span>
+                  ) : null}
+                </div>
+                <button
+                  className="mt-5 w-full cursor-pointer rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:w-auto"
+                  disabled={returningBorrowingId === borrowing.id}
+                  onClick={() => onReturnBook?.(borrowing)}
+                  type="button"
+                >
+                  {returningBorrowingId === borrowing.id ? "Returning..." : "Mark as returned"}
+                </button>
+                <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-slate-500">Borrowed by</dt>
+                    <dd className="mt-1 break-words font-semibold text-slate-800">{borrowing.user.email}</dd>
+export default function DashboardPage() {
+  const [dashboard, setDashboard] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [returningBorrowingId, setReturningBorrowingId] = useState(null)
+  const [error, setError] = useState(null)
+  const [notice, setNotice] = useState(null)
+  function loadDashboard() {
+    return fetchDashboard()
+      .then((data) => {
+        setDashboard(data)
+      })
+      .catch((requestError) => {
+        if (requestError.response?.status === 401) {
+          setError("Please login to view your dashboard.")
+        } else {
+          setError("Unable to load dashboard. Please try again.")
+        }
+      })
+  }
+  useEffect(() => {
+    let isMounted = true
+    loadDashboard()
+      .finally(() => {
+        if (isMounted) setIsLoading(false)
+      })
+      isMounted = false
+    }
+  }, [])
+  async function handleReturnBook(borrowing) {
+    setReturningBorrowingId(borrowing.id)
+    setError(null)
+    setNotice(null)
+    try {
+      await returnBook(borrowing.id)
+      await loadDashboard()
+      setNotice(`"${borrowing.book.title}" was marked as returned.`)
+    } catch (requestError) {
+      if (requestError.response?.status === 403) {
+        setError("Only librarian users can return books.")
+      } else {
+        setError("Unable to return book. Please try again.")
+      }
+    } finally {
+      setReturningBorrowingId(null)
+    }
+  }
+  const isLibrarian = dashboard?.role === "librarian"
+  return (
+    <div className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6 lg:px-8">
+      <NotificationToast message={error} onClose={() => setError(null)} />
+      <NotificationToast message={notice} onClose={() => setNotice(null)} type="success" />
+      <main className="mx-auto max-w-6xl rounded-3xl bg-white p-6 shadow-xl sm:p-10">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.25em] text-blue-600">Dashboard</p>
+                </a>
+              ) : null}
+            </div>
+          ) : isLibrarian ? (
+            <LibrarianDashboard dashboard={dashboard} onReturnBook={handleReturnBook} returningBorrowingId={returningBorrowingId} />
+          ) : (
+            <MemberDashboard dashboard={dashboard} />
+          )}
+        </div>
+Thinking: Fixing render errors
+I’m noticing an existing render condition error before showing the dashboard, which means returning an error could hide it. I should consider separating loadError and actionError, or maybe just adjusting the render for the initial or load error. Good catch, there! I think using something like const [loadError, setLoadError] and [toastError] could help. Maybe I need to patch this by renaming the error to loadError and adding actionError. Let’s keep it minimal!
+→ Read app/javascript/src/pages/DashboardPage.jsx [offset=175, limit=130]
+→ Read app/javascript/src/pages/DashboardPage.jsx [offset=305, limit=70]
+← Patched app/javascript/src/pages/DashboardPage.jsx
+export default function DashboardPage() {
+  const [dashboard, setDashboard] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [returningBorrowingId, setReturningBorrowingId] = useState(null)
+  const [error, setError] = useState(null)
+  const [notice, setNotice] = useState(null)
+  function loadDashboard() {
+    return fetchDashboard()
+      .then((data) => {
+        setDashboard(data)
+      })
+      .catch((requestError) => {
+        if (requestError.response?.status === 401) {
+          setError("Please login to view your dashboard.")
+        } else {
+          setError("Unable to load dashboard. Please try again.")
+        }
+      })
+  }
+  useEffect(() => {
+    let isMounted = true
+    loadDashboard()
+      .finally(() => {
+        if (isMounted) setIsLoading(false)
+      })
+  }, [])
+  async function handleReturnBook(borrowing) {
+    setReturningBorrowingId(borrowing.id)
+    setError(null)
+    setNotice(null)
+    try {
+      await returnBook(borrowing.id)
+      await loadDashboard()
+      setNotice(`"${borrowing.book.title}" was marked as returned.`)
+    } catch (requestError) {
+      if (requestError.response?.status === 403) {
+        setError("Only librarian users can return books.")
+      } else {
+        setError("Unable to return book. Please try again.")
+      }
+    } finally {
+      setReturningBorrowingId(null)
+    }
+  const isLibrarian = dashboard?.role === "librarian"
+  return (
+    <div className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6 lg:px-8">
+      <NotificationToast message={error} onClose={() => setError(null)} />
+      <NotificationToast message={notice} onClose={() => setNotice(null)} type="success" />
+      <main className="mx-auto max-w-6xl rounded-3xl bg-white p-6 shadow-xl sm:p-10">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          {isLoading ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm font-medium text-slate-600">
+              Loading dashboard...
+            </div>
+          ) : error ? (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
+              <p className="font-semibold">{error}</p>
+              {error.includes("login") ? (
+                <a className="mt-4 inline-block rounded-xl bg-amber-600 px-5 py-3 font-semibold text-white transition hover:bg-amber-700" href="/login">
+                  Login
+                </a>
+              ) : null}
+export default function DashboardPage() {
+  const [dashboard, setDashboard] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [returningBorrowingId, setReturningBorrowingId] = useState(null)
+  const [loadError, setLoadError] = useState(null)
+  const [toastError, setToastError] = useState(null)
+  const [notice, setNotice] = useState(null)
+  async function loadDashboard({ displayError = true } = {}) {
+    try {
+      const data = await fetchDashboard()
+      setDashboard(data)
+      if (displayError) setLoadError(null)
+      return data
+    } catch (requestError) {
+      if (displayError) {
+        if (requestError.response?.status === 401) {
+          setLoadError("Please login to view your dashboard.")
+        } else {
+          setLoadError("Unable to load dashboard. Please try again.")
+        }
+      }
+      throw requestError
+    }
+  }
+  useEffect(() => {
+    let isMounted = true
+    loadDashboard()
+      .catch(() => {})
+      .finally(() => {
+        if (isMounted) setIsLoading(false)
+      })
+  }, [])
+  async function handleReturnBook(borrowing) {
+    setReturningBorrowingId(borrowing.id)
+    setToastError(null)
+    setNotice(null)
+    try {
+      await returnBook(borrowing.id)
+      await loadDashboard({ displayError: false })
+      setNotice(`"${borrowing.book.title}" was marked as returned.`)
+    } catch (requestError) {
+      if (requestError.response?.status === 403) {
+        setToastError("Only librarian users can return books.")
+      } else {
+        setToastError("Unable to return book. Please try again.")
+      }
+    } finally {
+      setReturningBorrowingId(null)
+    }
+  const isLibrarian = dashboard?.role === "librarian"
+  return (
+    <div className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6 lg:px-8">
+      <NotificationToast message={toastError} onClose={() => setToastError(null)} />
+      <NotificationToast message={notice} onClose={() => setNotice(null)} type="success" />
+      <main className="mx-auto max-w-6xl rounded-3xl bg-white p-6 shadow-xl sm:p-10">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          {isLoading ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm font-medium text-slate-600">
+              Loading dashboard...
+            </div>
+          ) : loadError ? (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
+              <p className="font-semibold">{loadError}</p>
+              {loadError.includes("login") ? (
+                <a className="mt-4 inline-block rounded-xl bg-amber-600 px-5 py-3 font-semibold text-white transition hover:bg-amber-700" href="/login">
+                  Login
+                </a>
+              ) : null}
+Thinking: Addressing coding warnings
+I'm realizing that I need to sort out a potential hook dependency warning, which isn't linted with useEffect since it references loadDashboard defined in each render. I also need to check that the route path endpoint is plural, which seems good. Additionally, maybe I should look into importing NotificationToast to see if it already supports success notifications. I’ll read more about it to ensure everything integrates well!
+→ Read app/javascript/src/components/NotificationToast.jsx [offset=1, limit=180]
+Thinking: Updating tests for dashboard
+I need to focus on updating the tests for when the dashboard is active. It should return data correctly after the return uses the member variable defined as "yes." I'll run the specifications to ensure everything is working as intended. It feels important to get this right so that the dashboard functions properly for users. Testing thoroughly will help catch any issues before they arise! Let's see how the specs perform.
+The frontend action is wired to PATCH /api/borrowings/:id/return and refreshes the dashboard so returned books disappear from the active list. I’ll run the focused specs and build next.
+# Todos
+[✓] 
+Inspect return endpoint and availability logic
+[✓] 
+Ensure backend return updates availability behavior and specs
+[✓] 
+Add frontend return API and librarian dashboard action
+[•] 
+Run focused backend specs and frontend build
+# Runs return and dashboard specs
+$ bundle exec rspec spec/services/return_book_service_spec.rb spec/requests/api/borrowings_spec.rb spec/requests/api/dashboard_spec.rb spec/models/book_spec.rb
+.............................F...........................
+Failures:
+  1) Api::Dashboard GET /api/dashboard removes a returned book from the librarian active borrowings dashboard
+     Failure/Error: borrowing = create(:borrowing, user: member, book: create(:book, total_copies: 1))
+     NameError:
+       undefined local variable or method 'member' for #<RSpec::ExampleGroups::ApiDashboard::GETApiDashboard:0x000000012b5493a0>
+     # ./spec/requests/api/dashboard_spec.rb:122:in 'block (3 levels) in <compiled>'
+…
+Click to expand
+# Builds frontend assets with Bun
+$ bun run build
+$ bun bun.config.js
+The frontend build passed. One dashboard spec failed because that file does not define a shared member; I’m fixing the spec setup and rerunning.
+← Patched spec/requests/api/dashboard_spec.rb
+end
+it "removes a returned book from the librarian active borrowings dashboard" do
+  librarian = create(:user, :librarian)
+  borrowing = create(:borrowing, user: member, book: create(:book, total_copies: 1))
+  sign_in librarian
+  patch return_api_borrowing_path(borrowing), headers: headers
+end
+it "removes a returned book from the librarian active borrowings dashboard" do
+  librarian = create(:user, :librarian)
+  member = create(:user)
+  borrowing = create(:borrowing, user: member, book: create(:book, total_copies: 1))
+  sign_in librarian
+  patch return_api_borrowing_path(borrowing), headers: headers
+# Reruns return and dashboard specs
+$ bundle exec rspec spec/services/return_book_service_spec.rb spec/requests/api/borrowings_spec.rb spec/requests/api/dashboard_spec.rb spec/models/book_spec.rb
+.........................................................
+Finished in 2.92 seconds (files took 2.46 seconds to load)
+57 examples, 0 failures
+# Todos
+[✓] 
+Inspect return endpoint and availability logic
+[✓] 
+Ensure backend return updates availability behavior and specs
+[✓] 
+Add frontend return API and librarian dashboard action
+[✓] 
+Run focused backend specs and frontend build
+# Shows changed files summary
+$ git status --short
+M app/controllers/api/borrowings_controller.rb
+ M app/javascript/src/pages/DashboardPage.jsx
+ M app/javascript/src/services/api.js
+ M docs/AI_USAGE.md
+ M spec/requests/api/dashboard_spec.rb
+?? app/services/return_book_service.rb
+?? spec/services/return_book_service_spec.rb
+# Shows return book implementation diff
+$ git diff -- app/services/return_book_service.rb app/controllers/api/borrowings_controller.rb app/javascript/src/services/api.js app/javascript/src/pages/DashboardPage.jsx spec/services/return_book_service_spec.rb spec/requests/api/borrowings_spec.rb spec/requests/api/dashboard_spec.rb spec/models/book_spec.rb
+diff --git a/app/controllers/api/borrowings_controller.rb b/app/controllers/api/borrowings_controller.rb
+index fc28af6..aba1115 100644
+--- a/app/controllers/api/borrowings_controller.rb
++++ b/app/controllers/api/borrowings_controller.rb
+@@ -33,8 +33,13 @@ class Api::BorrowingsController < ApplicationController
+   def return
+     authorize @borrowing, :return?
+ 
+-    @borrowing.update!(returned_at: Time.current)
+-    render json: borrowing_json(@borrowing)
+…
+Click to expand
+# Rebuilds frontend after dashboard changes
+$ bun run build
+$ bun bun.config.js
+# Shows final changed files summary
+$ git status --short
+M app/controllers/api/borrowings_controller.rb
+ M app/javascript/src/pages/DashboardPage.jsx
+ M app/javascript/src/services/api.js
+ M docs/AI_USAGE.md
+ M spec/requests/api/dashboard_spec.rb
+?? app/services/return_book_service.rb
+?? spec/services/return_book_service_spec.rb
+Implemented.
+Changes:
+- Added librarian dashboard Mark as returned button for each active borrowed book.
+- Added returnBook() FE API client using PATCH /api/borrowings/:id/return.
+- Dashboard refreshes after successful return, so the book disappears from active borrowings.
+- Added success/error toast feedback.
+- Added ReturnBookService.
+- Updated return endpoint to use ReturnBookService.
+- Added specs ensuring returned books increase available copies and disappear from librarian active dashboard.
+Verification passed:
+- bundle exec rspec spec/services/return_book_service_spec.rb spec/requests/api/borrowings_spec.rb spec/requests/api/dashboard_spec.rb spec/models/book_spec.rb
+- bun run build
+Note: available copies already increment correctly because Book#available_copies is derived from total_copies - active_borrowings_count; returning sets returned_at, so the borrowing is no longer active. docs/AI_USAGE.md is still modified but was not touched by me.
+```
+
+

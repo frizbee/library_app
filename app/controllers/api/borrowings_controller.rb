@@ -33,8 +33,13 @@ class Api::BorrowingsController < ApplicationController
   def return
     authorize @borrowing, :return?
 
-    @borrowing.update!(returned_at: Time.current)
-    render json: borrowing_json(@borrowing)
+    result = ReturnBookService.call(borrowing: @borrowing)
+
+    if result.success?
+      render json: borrowing_json(result.borrowing)
+    else
+      render json: { errors: result.errors }, status: :unprocessable_entity
+    end
   end
 
   private

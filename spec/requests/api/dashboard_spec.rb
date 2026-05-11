@@ -116,5 +116,19 @@ RSpec.describe "Api::Dashboard", type: :request do
       )
       expect(response.parsed_body["active_borrowings"].to_s).not_to include(returned_borrowing.book.title)
     end
+
+    it "removes a returned book from the librarian active borrowings dashboard" do
+      librarian = create(:user, :librarian)
+      member = create(:user)
+      borrowing = create(:borrowing, user: member, book: create(:book, total_copies: 1))
+
+      sign_in librarian
+      patch return_api_borrowing_path(borrowing), headers: headers
+      get api_dashboard_path, headers: headers
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["active_borrowings"]).to be_empty
+      expect(borrowing.book.reload.available_copies).to eq(1)
+    end
   end
 end

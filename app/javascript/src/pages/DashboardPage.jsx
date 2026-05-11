@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { fetchDashboard } from "../services/api"
+import NotificationToast from "../components/NotificationToast"
+import { fetchDashboard, returnBook } from "../services/api"
 
 function formatDate(value) {
   if (!value) return "Not set"
@@ -34,7 +35,7 @@ function EmptyState({ children }) {
   )
 }
 
-function LibrarianDashboard({ dashboard }) {
+function LibrarianDashboard({ dashboard, onReturnBook, returningBorrowingId }) {
   const stats = dashboard.stats || {}
   const activeBorrowings = dashboard.active_borrowings || []
   const overdueMembers = dashboard.overdue_members || []
@@ -73,6 +74,15 @@ function LibrarianDashboard({ dashboard }) {
                     </span>
                   ) : null}
                 </div>
+
+                <button
+                  className="mt-5 w-full cursor-pointer rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:w-auto"
+                  disabled={returningBorrowingId === borrowing.id}
+                  onClick={() => onReturnBook?.(borrowing)}
+                  type="button"
+                >
+                  {returningBorrowingId === borrowing.id ? "Returning..." : "Mark as returned"}
+                </button>
 
                 <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
                   <div className="rounded-xl bg-slate-50 p-3">
@@ -227,24 +237,37 @@ function MemberDashboard({ dashboard }) {
 export default function DashboardPage() {
   const [dashboard, setDashboard] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [returningBorrowingId, setReturningBorrowingId] = useState(null)
+  const [loadError, setLoadError] = useState(null)
+  const [toastError, setToastError] = useState(null)
+  const [notice, setNotice] = useState(null)
+
+  async function loadDashboard({ displayError = true } = {}) {
+    try {
+      const data = await fetchDashboard()
+
+      setDashboard(data)
+      if (displayError) setLoadError(null)
+
+      return data
+    } catch (requestError) {
+      if (displayError) {
+        if (requestError.response?.status === 401) {
+          setLoadError("Please login to view your dashboard.")
+        } else {
+          setLoadError("Unable to load dashboard. Please try again.")
+        }
+      }
+
+      throw requestError
+    }
+  }
 
   useEffect(() => {
     let isMounted = true
 
-    fetchDashboard()
-      .then((data) => {
-        if (isMounted) setDashboard(data)
-      })
-      .catch((requestError) => {
-        if (!isMounted) return
-
-        if (requestError.response?.status === 401) {
-          setError("Please login to view your dashboard.")
-        } else {
-          setError("Unable to load dashboard. Please try again.")
-        }
-      })
+    loadDashboard()
+      .catch(() => {})
       .finally(() => {
         if (isMounted) setIsLoading(false)
       })
@@ -254,10 +277,33 @@ export default function DashboardPage() {
     }
   }, [])
 
+  async function handleReturnBook(borrowing) {
+    setReturningBorrowingId(borrowing.id)
+    setToastError(null)
+    setNotice(null)
+
+    try {
+      await returnBook(borrowing.id)
+      await loadDashboard({ displayError: false })
+      setNotice(`"${borrowing.book.title}" was marked as returned.`)
+    } catch (requestError) {
+      if (requestError.response?.status === 403) {
+        setToastError("Only librarian users can return books.")
+      } else {
+        setToastError("Unable to return book. Please try again.")
+      }
+    } finally {
+      setReturningBorrowingId(null)
+    }
+  }
+
   const isLibrarian = dashboard?.role === "librarian"
 
   return (
     <div className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6 lg:px-8">
+      <NotificationToast message={toastError} onClose={() => setToastError(null)} />
+      <NotificationToast message={notice} onClose={() => setNotice(null)} type="success" />
+
       <main className="mx-auto max-w-6xl rounded-3xl bg-white p-6 shadow-xl sm:p-10">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -287,17 +333,17 @@ export default function DashboardPage() {
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm font-medium text-slate-600">
               Loading dashboard...
             </div>
-          ) : error ? (
+          ) : loadError ? (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
-              <p className="font-semibold">{error}</p>
-              {error.includes("login") ? (
+              <p className="font-semibold">{loadError}</p>
+              {loadError.includes("login") ? (
                 <a className="mt-4 inline-block rounded-xl bg-amber-600 px-5 py-3 font-semibold text-white transition hover:bg-amber-700" href="/login">
                   Login
                 </a>
               ) : null}
             </div>
           ) : isLibrarian ? (
-            <LibrarianDashboard dashboard={dashboard} />
+            <LibrarianDashboard dashboard={dashboard} onReturnBook={handleReturnBook} returningBorrowingId={returningBorrowingId} />
           ) : (
             <MemberDashboard dashboard={dashboard} />
           )}
