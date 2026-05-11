@@ -114,6 +114,15 @@ bin/rails db:migrate
 
 ---
 
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Thought Process](docs/THOUGHT_PROCESS.md)
+- [AI Usage](docs/AI_USAGE.md)
+- [GenAI Exercise](docs/GENAI_EXERCISE.md)
+
+---
+
 # Demo Credentials
 
 ## Librarian
