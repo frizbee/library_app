@@ -1,12 +1,14 @@
 import BooksPage from "./pages/BooksPage"
 import BookFormPage from "./pages/BookFormPage"
 import HomePage from "./pages/HomePage"
+import DashboardPage from "./pages/DashboardPage"
 import LoginPage from "./pages/LoginPage"
 import SignupPage from "./pages/SignupPage"
 
 const routes = {
   "/": HomePage,
   "/books": BooksPage,
+  "/dashboard": DashboardPage,
   "/login": LoginPage,
   "/signup": SignupPage,
 }

@@ -28,6 +28,10 @@ export function currentSession() {
   return apiRequest("/api/session")
 }
 
+export function fetchDashboard() {
+  return apiRequest("/api/dashboard")
+}
+
 export function loginUser({ email, password }) {
   return apiRequest("/users/sign_in", {
     method: "POST",

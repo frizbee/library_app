@@ -9,6 +9,7 @@ Rails.application.routes.draw do
   end
 
   root "home#index"
+  get "dashboard", to: "home#index"
   get "signup", to: "home#index"
   get "login", to: "home#index"
   get "books/new", to: "home#index"

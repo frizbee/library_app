@@ -52,9 +52,14 @@ export default function HomePage() {
               Checking session...
             </span>
           ) : user ? (
-            <a className="rounded-xl bg-white px-6 py-3 font-semibold text-slate-950 transition hover:bg-slate-200" href="/users/sign_out" onClick={handleLogout}>
-              Logout
-            </a>
+            <>
+              <a className="rounded-xl bg-white px-6 py-3 font-semibold text-slate-950 transition hover:bg-slate-200" href="/dashboard">
+                Dashboard
+              </a>
+              <a className="rounded-xl border border-white/20 px-6 py-3 font-semibold text-white transition hover:bg-white/10" href="/users/sign_out" onClick={handleLogout}>
+                Logout
+              </a>
+            </>
           ) : (
             <>
               <a className="rounded-xl bg-white px-6 py-3 font-semibold text-slate-950 transition hover:bg-slate-200" href="/login">

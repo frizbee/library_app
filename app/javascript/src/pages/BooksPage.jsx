@@ -206,6 +206,11 @@ export default function BooksPage() {
                 Add book
               </a>
             ) : null}
+            {user ? (
+              <a className="rounded-xl border border-slate-300 px-5 py-3 text-center font-semibold text-slate-800 transition hover:bg-slate-50" href="/dashboard">
+                Dashboard
+              </a>
+            ) : null}
             <a className="rounded-xl border border-slate-300 px-5 py-3 text-center font-semibold text-slate-800 transition hover:bg-slate-50" href="/">
               Back home
             </a>
