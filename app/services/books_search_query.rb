@@ -1,5 +1,5 @@
 class BooksSearchQuery
-  SEARCH_COLUMNS = %w[title author isbn genre].freeze
+  SEARCH_COLUMNS = %w[title author genre].freeze
 
   def initialize(relation = Book.all, query = nil)
     @relation = relation

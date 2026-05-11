@@ -1,6 +1,15 @@
 require 'rails_helper'
 
 RSpec.describe Book, type: :model do
+  describe "associations" do
+    it "has many borrowings" do
+      book = create(:book)
+      borrowing = create(:borrowing, book:)
+
+      expect(book.borrowings).to contain_exactly(borrowing)
+    end
+  end
+
   describe "validations" do
     it "is valid with book attributes" do
       book = build(:book)

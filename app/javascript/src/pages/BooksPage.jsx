@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import BookCard from "../components/BookCard"
 import BookSearchForm from "../components/BookSearchForm"
-import { currentSession, fetchBooks } from "../services/api"
+import { currentSession, deleteBook, fetchBooks } from "../services/api"
 
 function pageFromUrl() {
   const pageParam = new URLSearchParams(window.location.search).get("page")
@@ -39,7 +39,9 @@ export default function BooksPage() {
   const [query, setQuery] = useState(queryFromUrl)
   const [user, setUser] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [isDeleting, setIsDeleting] = useState(false)
   const [error, setError] = useState(null)
+  const [notice, setNotice] = useState(null)
 
   useEffect(() => {
     function handlePopState() {
@@ -111,9 +113,44 @@ export default function BooksPage() {
   function handleSearch(nextQuery) {
     const normalizedQuery = nextQuery.trim()
 
+    setNotice(null)
     updateBooksUrl({ page: 1, q: normalizedQuery })
     setQuery(normalizedQuery)
     setPage(1)
+  }
+
+  async function handleDeleteBook(book) {
+    const confirmed = window.confirm(`Delete "${book.title}"? This action cannot be undone.`)
+    if (!confirmed) return
+
+    setIsDeleting(true)
+    setError(null)
+    setNotice(null)
+
+    try {
+      await deleteBook(book.id)
+      const data = await fetchBooks({ page, q: query })
+
+      if (data.books.length === 0 && page > 1) {
+        const previousPage = page - 1
+
+        updateBooksUrl({ page: previousPage, q: query })
+        setPage(previousPage)
+      } else {
+        setBooks(data.books)
+        setPagination(data.pagination)
+      }
+
+      setNotice(`"${book.title}" was deleted.`)
+    } catch (requestError) {
+      if (requestError.response?.status === 403) {
+        setError("Only librarian users can delete books.")
+      } else {
+        setError("Unable to delete book. Please try again.")
+      }
+    } finally {
+      setIsDeleting(false)
+    }
   }
 
   const pageNumbers = pagination
@@ -147,6 +184,12 @@ export default function BooksPage() {
         <BookSearchForm isLoading={isLoading} onSubmit={handleSearch} query={query} />
 
         <section className="mt-10">
+          {notice ? (
+            <div className="mb-5 rounded-2xl border border-green-200 bg-green-50 p-4 text-sm font-medium text-green-700">
+              {notice}
+            </div>
+          ) : null}
+
           {isLoading ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm font-medium text-slate-600">
               Loading books...
@@ -176,7 +219,7 @@ export default function BooksPage() {
 
               <div className="grid gap-5 lg:grid-cols-2">
                 {books.map((book) => (
-                  <BookCard book={book} canManage={canManageBooks} key={book.id} />
+                  <BookCard book={book} canManage={canManageBooks && !isDeleting} key={book.id} onDelete={handleDeleteBook} />
                 ))}
               </div>
 

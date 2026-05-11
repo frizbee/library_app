@@ -1,4 +1,6 @@
 class Book < ApplicationRecord
+  has_many :borrowings, dependent: :destroy
+
   normalizes :title, with: ->(value) { value.strip }
   normalizes :author, with: ->(value) { value.strip }
   normalizes :genre, with: ->(value) { value.strip }

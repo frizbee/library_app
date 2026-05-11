@@ -1,4 +1,4 @@
-export default function BookCard({ book, canManage = false }) {
+export default function BookCard({ book, canManage = false, onDelete }) {
   return (
     <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:border-blue-200 hover:shadow-lg">
       <div className="grid gap-0 sm:grid-cols-[150px_1fr]">
@@ -25,9 +25,18 @@ export default function BookCard({ book, canManage = false }) {
               </span>
             </div>
             {canManage ? (
-              <a className="mt-4 inline-block rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 transition hover:bg-slate-50" href={`/books/${book.id}/edit`}>
-                Edit book
-              </a>
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                <a className="rounded-xl border border-slate-300 px-4 py-2 text-center text-sm font-semibold text-slate-800 transition hover:bg-slate-50" href={`/books/${book.id}/edit`}>
+                  Edit book
+                </a>
+                <button
+                  className="rounded-xl border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50"
+                  onClick={() => onDelete?.(book)}
+                  type="button"
+                >
+                  Delete book
+                </button>
+              </div>
             ) : null}
           </div>
 

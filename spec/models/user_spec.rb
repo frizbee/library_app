@@ -1,6 +1,23 @@
 require 'rails_helper'
 
 RSpec.describe User, type: :model do
+  describe "associations" do
+    it "has many borrowings" do
+      user = create(:user)
+      borrowing = create(:borrowing, user:)
+
+      expect(user.borrowings).to contain_exactly(borrowing)
+    end
+
+    it "has many borrowed books through borrowings" do
+      user = create(:user)
+      book = create(:book)
+      create(:borrowing, user:, book:)
+
+      expect(user.borrowed_books).to contain_exactly(book)
+    end
+  end
+
   describe "roles" do
     it "defaults new users to member" do
       user = described_class.new

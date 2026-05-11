@@ -120,19 +120,6 @@ RSpec.describe "Api::Books", type: :request do
       )
     end
 
-    it "searches books by isbn" do
-      matching_book = create(:book, title: "Catalog of Stars", isbn: "9780345539847")
-      create(:book, title: "Ink and Ash", isbn: "9780451492052")
-
-      sign_in member
-      get api_books_path, params: { q: "5539847" }, headers: headers
-
-      expect(response).to have_http_status(:success)
-      expect(response.parsed_body["books"]).to contain_exactly(
-        hash_including("id" => matching_book.id, "isbn" => "9780345539847")
-      )
-    end
-
     it "searches books by genre" do
       matching_book = create(:book, title: "The Librarian of Glass", genre: "Fantasy", isbn: "9780316407045")
       create(:book, title: "First Edition Lies", genre: "Crime", isbn: "9780062963673")

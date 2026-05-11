@@ -64,3 +64,7 @@ export function updateBook(id, book) {
     body: JSON.stringify({ book }),
   })
 }
+
+export function deleteBook(id) {
+  return apiRequest(`/api/books/${id}`, { method: "DELETE" })
+}

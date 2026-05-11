@@ -22,7 +22,7 @@ export default function BookSearchForm({ isLoading, onSubmit, query }) {
             id="book-search"
             name="q"
             onChange={(event) => setValue(event.target.value)}
-            placeholder="Search by title, author, ISBN, or genre"
+            placeholder="Search by title, author, or genre"
             type="search"
             value={value}
           />
