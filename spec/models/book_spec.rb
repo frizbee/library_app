@@ -129,6 +129,44 @@ RSpec.describe Book, type: :model do
     end
   end
 
+  describe "availability" do
+    it "counts active borrowings" do
+      book = create(:book, total_copies: 2)
+      create(:borrowing, book:)
+      create(:borrowing, book:, returned_at: Time.current)
+
+      expect(book.active_borrowings_count).to eq(1)
+    end
+
+    it "calculates available copies" do
+      book = create(:book, total_copies: 3)
+      create(:borrowing, book:)
+
+      expect(book.available_copies).to eq(2)
+    end
+
+    it "is available when active borrowings are fewer than total copies" do
+      book = create(:book, total_copies: 2)
+      create(:borrowing, book:)
+
+      expect(book).to be_available
+    end
+
+    it "is unavailable when active borrowings equal total copies" do
+      book = create(:book, total_copies: 1)
+      create(:borrowing, book:)
+
+      expect(book).not_to be_available
+    end
+
+    it "does not count returned borrowings against availability" do
+      book = create(:book, total_copies: 1)
+      create(:borrowing, book:, returned_at: Time.current)
+
+      expect(book).to be_available
+    end
+  end
+
   it "persists title, author, genre, isbn, and total copies" do
     book = create(
       :book,

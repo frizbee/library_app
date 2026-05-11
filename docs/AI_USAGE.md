@@ -3281,4 +3281,398 @@ plan borrowing controller with permission policy to borrow by member only. Membe
 
 response:
 ```txt
+Thinking: Planning and Inspection
+I think we need a plan before diving in. I can read through the information, but it's crucial to inspect the current situation as well. There's a bit of a balance to strike here. A thorough understanding will help us make well-informed decisions, and any details I notice during inspection could lead to adjustments in our approach. Let's make sure we're thorough and thoughtful in this process!
+I’ll review the current borrowing/book/user models, routes, policies, and test patterns read-only, then outline the controller, policy, service, and specs needed for member-only borrowing with availability and duplicate checks.
+→ Read app/models/borrowing.rb [offset=1, limit=220]
+→ Read app/models/book.rb [offset=1, limit=180]
+→ Read app/models/user.rb [offset=1, limit=160]
+→ Read config/routes.rb [offset=1, limit=120]
+→ Read app/policies/application_policy.rb [offset=1, limit=120]
+✱ Glob "app/policies/**/*.rb" in . (2 matches)
+✱ Glob "app/services/**/*.rb" in . (1 match)
+✱ Glob "spec/**/*borrowing*_spec.rb" in . (1 match)
+→ Read spec/requests/api/books_spec.rb [offset=1, limit=120]
+→ Read spec/policies/book_policy_spec.rb [offset=1, limit=140]
+→ Read spec/factories/borrowings.rb [offset=1, limit=80]
+→ Read spec/factories/books.rb [offset=1, limit=80]
+→ Read spec/factories/users.rb [offset=1, limit=80]
+Thinking: Creating a final plan
+I’m focusing on outlining a final plan that includes details about the service, availability method, and maybe an active count compared to total copies. Policies and controller routes will also be essential components. I need to keep in mind that since I'm in plan mode, there are no edits to be made. I want to ensure clarity and thoroughness as I put this together!
+Plan
+1. Add Book Availability Logic
+Add methods to Book:
+def active_borrowings_count
+  borrowings.active.count
+end
+def available_copies
+  total_copies - active_borrowings_count
+end
+def available?
+  available_copies.positive?
+end
+Why:
+- total_copies tells how many copies library owns.
+- borrowings.active.count tells how many copies are currently borrowed.
+- Book is borrowable only when available_copies > 0.
+Add model specs for:
+- available when active borrowings are less than total_copies
+- unavailable when active borrowings equal total_copies
+- returned borrowings do not reduce availability
+2. Create BorrowBookService
+Add:
+app/services/borrow_book_service.rb
+Responsibility:
+- keep controller thin
+- enforce borrow workflow
+- return a consistent success/failure result
+Suggested API:
+BorrowBookService.call(user:, book:)
+Behavior:
+- borrowed_at = Time.current
+- due_date = borrowed_at + 2.weeks
+- fail if book is unavailable
+- fail if user already has active borrowing for same book
+- rely on Borrowing validations too
+Possible shape:
+class BorrowBookService
+  Result = Data.define(:success?, :borrowing, :errors)
+  def self.call(user:, book:)
+    new(user:, book:).call
+  end
+  def initialize(user:, book:)
+    @user = user
+    @book = book
+  end
+  def call
+    return failure(["Book is not available"]) unless book.available?
+    borrowing = Borrowing.new(
+      user: user,
+      book: book,
+      borrowed_at: Time.current
+    )
+    borrowing.due_date = borrowing.borrowed_at + 2.weeks
+    if borrowing.save
+      success(borrowing)
+    else
+      failure(borrowing.errors.full_messages, borrowing)
+    end
+  end
+end
+Alternative if Ruby Data compatibility is questionable: use a small Struct.
+3. Create BorrowingPolicy
+Add:
+app/policies/borrowing_policy.rb
+Rules:
+- only members can create borrowings
+- librarians cannot borrow
+- unauthenticated users cannot borrow
+class BorrowingPolicy < ApplicationPolicy
+  def create?
+    user&.member?
+  end
+end
+Potential future actions:
+- index? for member’s own borrowings
+- return? for librarians
+- show? for owner/librarian
+But for this task, create? is enough.
+4. Add Borrowings Route
+In config/routes.rb:
+namespace :api do
+  resource :session, only: :show
+  resources :books
+  resources :borrowings, only: [:create]
+end
+Endpoint:
+POST /api/borrowings
+Request body:
+{
+  "book_id": 1
+}
+or:
+{
+  "borrowing": {
+    "book_id": 1
+  }
+}
+I recommend accepting borrowing: { book_id: } for Rails convention.
+5. Create Api::BorrowingsController
+Add:
+app/controllers/api/borrowings_controller.rb
+Controller behavior:
+- require authentication
+- find book
+- authorize new borrowing
+- call BorrowBookService
+- render borrowing JSON on success
+- render errors on failure
+Example response success:
+{
+  "id": 1,
+  "book": {
+    "id": 3,
+    "title": "The Silent Archive"
+  },
+  "borrowed_at": "2026-05-11T00:00:00Z",
+  "due_date": "2026-05-25T00:00:00Z",
+  "returned_at": null
+}
+Failure examples:
+- unauthenticated: 401
+- librarian: 403
+- unavailable: 422
+- duplicate active borrowing: 422
+- missing book: 404
+6. Add Controller Serialization Helper
+Keep it simple in controller for now:
+def borrowing_json(borrowing)
+  {
+    id: borrowing.id,
+    book: {
+      id: borrowing.book.id,
+      title: borrowing.book.title
+    },
+    borrowed_at: borrowing.borrowed_at,
+    due_date: borrowing.due_date,
+    returned_at: borrowing.returned_at
+  }
+end
+No serializer needed yet unless response formatting grows.
+7. Request Specs
+Add:
+spec/requests/api/borrowings_spec.rb
+Cover:
+- unauthenticated user cannot borrow
+- librarian cannot borrow
+- member can borrow available book
+- successful borrow sets borrowed_at
+- successful borrow sets due_date to 2 weeks after borrowed_at
+- member cannot borrow unavailable book
+- member cannot borrow same book twice while active borrowing exists
+- member can borrow same book again after previous borrowing is returned
+- missing book returns 404
+8. Policy Specs
+Add:
+spec/policies/borrowing_policy_spec.rb
+Cover:
+- nil user cannot create?
+- member can create?
+- librarian cannot create?
+9. Service Specs
+Add:
+spec/services/borrow_book_service_spec.rb
+Cover:
+- creates borrowing for available book
+- sets borrowed_at
+- sets due_date
+- fails if unavailable
+- fails if duplicate active borrowing
+- fails if librarian user
+- allows borrow after previous returned borrowing
+10. Model Specs Update
+Update:
+- spec/models/book_spec.rb
+Add:
+- active_borrowings_count
+- available_copies
+- available?
+Borrowing already has duplicate active borrowing validation and member-only validation, so service/controller can rely on those.
+11. Concurrency Note
+You already have a partial unique database index:
+[:user_id, :book_id], unique: true, where: "returned_at IS NULL"
+That protects against duplicate active borrowing.
+For true copy availability race protection, later we could add a transaction/lock around the book row:
+book.with_lock do
+  ...
+end
+I recommend using book.with_lock inside BorrowBookService now because availability is count-based and can race under concurrent requests.
+12. Verification
+Run:
+bundle exec rspec spec/models/book_spec.rb spec/models/borrowing_spec.rb spec/services/borrow_book_service_spec.rb spec/policies/borrowing_policy_spec.rb spec/requests/api/borrowings_spec.rb
+Then:
+bundle exec rspec spec/models spec/requests spec/policies spec/services
+```
+
+in build mode prompt:
+```txt
+add book availability logic, create service BorrowBookService, create policy, create all methods policy, cretate = member; return = librarian; index = user.present?; show = owner/librarian, add route, add controller, add Serialization Helper. Specs: requests, policy, service, model.
+```
+
+response:
+```txt
+Thinking: Implementing tasks
+I understand that I need to implement a plan now. It's important for me to follow the AGENTS tests and make sure everything is in order. I'll write down tasks in a to-do list to keep track of what needs to be done. Organizing this way helps ensure I don’t miss anything important. It’s all about creating a structured approach so I can complete this effectively! Let's get started.
+I’ll implement the borrowing backend end to end: book availability helpers, borrow service with locking, full borrowing policy, API route/controller, JSON helper, and model/service/policy/request specs.
+# Todos
+[•] 
+Add book availability logic and specs
+[ ] 
+Create BorrowBookService and specs
+[ ] 
+Create BorrowingPolicy and specs
+[ ] 
+Add borrowings route and controller
+[ ] 
+Add borrowing request specs
+[ ] 
+Run backend specs and fix failures
+→ Read app/models/book.rb [offset=1, limit=160]
+→ Read app/models/borrowing.rb [offset=1, limit=160]
+→ Read spec/models/book_spec.rb [offset=1, limit=220]
+→ Read config/routes.rb [offset=1, limit=80]
+→ Read app/controllers/api/books_controller.rb [offset=1, limit=130]
+I’ll start with book availability helpers and service/policy classes, then wire the controller route and tests.
+← Patched app/models/book.rb
+            format: { with: /\A(?:\d{9}[\dX]|\d{13})\z/, message: "must be a valid ISBN-10 or ISBN-13" }
+  validates :total_copies,
+            presence: true,
+            numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+end
+← Patched spec/models/book_spec.rb
+    expect(book.isbn).to eq("030640615X")
+  end
+end
+it "persists title, author, genre, isbn, and total copies" do
+  book = create(
+    :book,
+    title: "Practical Object-Oriented Design",
+# Created app/services/borrow_book_service.rb
+# Created app/policies/borrowing_policy.rb
+# Todos
+[✓] 
+Add book availability logic and specs
+[•] 
+Create BorrowBookService and specs
+[ ] 
+Create BorrowingPolicy and specs
+[ ] 
+Add borrowings route and controller
+[ ] 
+Add borrowing request specs
+[ ] 
+Run backend specs and fix failures
+# Created spec/services/borrow_book_service_spec.rb
+# Created spec/policies/borrowing_policy_spec.rb
+# Todos
+[✓] 
+Add book availability logic and specs
+[✓] 
+Create BorrowBookService and specs
+[•] 
+Create BorrowingPolicy and specs
+[ ] 
+Add borrowings route and controller
+[ ] 
+Add borrowing request specs
+[ ] 
+Run backend specs and fix failures
+Next I’ll add the API borrowings route/controller with JSON serialization for borrowing responses.
+← Patched config/routes.rb
+Rails.application.routes.draw do
+  namespace :api do
+    resource :session, only: :show
+    resources :books
+  end
+  root "home#index"
+  get "signup", to: "home#index"
+# Created app/controllers/api/borrowings_controller.rb
+# Todos
+[✓] 
+Add book availability logic and specs
+[✓] 
+Create BorrowBookService and specs
+[✓] 
+Create BorrowingPolicy and specs
+[✓] 
+Add borrowings route and controller
+[•] 
+Add borrowing request specs
+[ ] 
+Run backend specs and fix failures
+# Created spec/requests/api/borrowings_spec.rb
+# Todos
+[✓] 
+Add book availability logic and specs
+[✓] 
+Create BorrowBookService and specs
+[✓] 
+Create BorrowingPolicy and specs
+[✓] 
+Add borrowings route and controller
+[✓] 
+Add borrowing request specs
+[•] 
+Run backend specs and fix failures
+The borrowing endpoint and tests are in place. I’ll run the targeted borrowing specs first and fix any failures.
+# Runs targeted borrowing feature specs
+$ bundle exec rspec spec/models/book_spec.rb spec/services/borrow_book_service_spec.rb spec/policies/borrowing_policy_spec.rb spec/requests/api/borrowings_spec.rb
+....................................................
+Finished in 2.3 seconds (files took 2.47 seconds to load)
+52 examples, 0 failures
+# Runs full backend suite
+$ bundle exec rspec spec/models spec/requests spec/policies spec/services
+...............................................................................................................................
+Finished in 3.77 seconds (files took 1.99 seconds to load)
+127 examples, 0 failures
+# Verifies borrowing API routes
+$ bin/rails routes -g borrowings
+Prefix Verb  URI Pattern                          Controller#Action
+return_api_borrowing PATCH /api/borrowings/:id/return(.:format) api/borrowings#return
+      api_borrowings GET   /api/borrowings(.:format)            api/borrowings#index
+                     POST  /api/borrowings(.:format)            api/borrowings#create
+       api_borrowing GET   /api/borrowings/:id(.:format)        api/borrowings#show
+# Todos
+[✓] 
+Add book availability logic and specs
+[✓] 
+Create BorrowBookService and specs
+[✓] 
+Create BorrowingPolicy and specs
+[✓] 
+Add borrowings route and controller
+[✓] 
+Add borrowing request specs
+[✓] 
+Run backend specs and fix failures
+Implemented borrowing backend.
+Added:
+- Book availability helpers:
+  - active_borrowings_count
+  - available_copies
+  - available?
+- BorrowBookService
+  - uses book.with_lock
+  - checks availability
+  - creates borrowing
+  - sets borrowed_at
+  - sets due_date = borrowed_at + 2.weeks
+- BorrowingPolicy
+  - index?: any logged-in user
+  - show?: owner or librarian
+  - create?: member only
+  - return?: librarian only
+- Api::BorrowingsController
+  - index
+  - show
+  - create
+  - return
+  - includes private JSON serialization helper
+- Routes:
+  - GET /api/borrowings
+  - POST /api/borrowings
+  - GET /api/borrowings/:id
+  - PATCH /api/borrowings/:id/return
+Added specs:
+- model availability specs
+- service specs
+- policy specs
+- request specs
+Verified:
+bundle exec rspec spec/models spec/requests spec/policies spec/services
+bin/rails routes -g borrowings
+Result:
+127 examples, 0 failures
+```
+
 

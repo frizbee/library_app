@@ -17,4 +17,16 @@ class Book < ApplicationRecord
   validates :total_copies,
             presence: true,
             numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+
+  def active_borrowings_count
+    borrowings.active.count
+  end
+
+  def available_copies
+    total_copies - active_borrowings_count
+  end
+
+  def available?
+    available_copies.positive?
+  end
 end

@@ -2,6 +2,9 @@ Rails.application.routes.draw do
   namespace :api do
     resource :session, only: :show
     resources :books
+    resources :borrowings, only: [:index, :show, :create] do
+      patch :return, on: :member
+    end
   end
 
   root "home#index"
