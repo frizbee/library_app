@@ -84,5 +84,37 @@ RSpec.describe "Api::Dashboard", type: :request do
       )
       expect(response.parsed_body["overdue_members"].to_s).not_to include(due_today_borrowing.book.title)
     end
+
+    it "returns active borrowings with the member who borrowed each book for a librarian" do
+      librarian = create(:user, :librarian)
+      member = create(:user, email: "borrower@example.com")
+      active_borrowing = create(:borrowing, user: member, book: create(:book, title: "Borrowed Book"), borrowed_at: 1.day.ago, due_date: 1.week.from_now)
+      returned_borrowing = create(:borrowing, user: member, book: create(:book, title: "Returned Book"), returned_at: Time.current)
+
+      sign_in librarian
+      get api_dashboard_path, headers: headers
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["active_borrowings"]).to contain_exactly(
+        hash_including(
+          "id" => active_borrowing.id,
+          "user" => hash_including(
+            "id" => member.id,
+            "email" => "borrower@example.com"
+          ),
+          "book" => hash_including(
+            "id" => active_borrowing.book.id,
+            "title" => "Borrowed Book",
+            "author" => active_borrowing.book.author,
+            "isbn" => active_borrowing.book.isbn
+          ),
+          "borrowed_at" => active_borrowing.borrowed_at.as_json,
+          "due_date" => active_borrowing.due_date.as_json,
+          "returned_at" => nil,
+          "overdue" => false
+        )
+      )
+      expect(response.parsed_body["active_borrowings"].to_s).not_to include(returned_borrowing.book.title)
+    end
   end
 end

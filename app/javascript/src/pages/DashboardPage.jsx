@@ -36,6 +36,7 @@ function EmptyState({ children }) {
 
 function LibrarianDashboard({ dashboard }) {
   const stats = dashboard.stats || {}
+  const activeBorrowings = dashboard.active_borrowings || []
   const overdueMembers = dashboard.overdue_members || []
 
   return (
@@ -44,6 +45,57 @@ function LibrarianDashboard({ dashboard }) {
         <StatCard label="Total books" value={stats.total_books ?? 0} />
         <StatCard label="Borrowed books" value={stats.total_borrowed_books ?? 0} tone="emerald" />
         <StatCard label="Due today" value={stats.books_due_today ?? 0} tone="amber" />
+      </section>
+
+      <section className="mt-10">
+        <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.22em] text-blue-600">Borrowed</p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950">Currently borrowed books</h2>
+          </div>
+          <p className="text-sm text-slate-500">{activeBorrowings.length} book{activeBorrowings.length === 1 ? "" : "s"}</p>
+        </div>
+
+        {activeBorrowings.length === 0 ? (
+          <EmptyState>No books are currently borrowed.</EmptyState>
+        ) : (
+          <div className="grid gap-5 lg:grid-cols-2">
+            {activeBorrowings.map((borrowing) => (
+              <article className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm" key={borrowing.id}>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h3 className="text-xl font-bold leading-tight text-slate-950">{borrowing.book.title}</h3>
+                    <p className="mt-2 text-sm text-slate-600">by {borrowing.book.author}</p>
+                  </div>
+                  {borrowing.overdue ? (
+                    <span className="w-fit rounded-full bg-red-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-red-700">
+                      Overdue
+                    </span>
+                  ) : null}
+                </div>
+
+                <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-slate-500">Borrowed by</dt>
+                    <dd className="mt-1 break-words font-semibold text-slate-800">{borrowing.user.email}</dd>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-slate-500">ISBN</dt>
+                    <dd className="mt-1 break-words font-semibold text-slate-800">{borrowing.book.isbn}</dd>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-slate-500">Borrowed</dt>
+                    <dd className="mt-1 font-semibold text-slate-800">{formatDate(borrowing.borrowed_at)}</dd>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-slate-500">Due date</dt>
+                    <dd className="mt-1 font-semibold text-slate-800">{formatDate(borrowing.due_date)}</dd>
+                  </div>
+                </dl>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="mt-10">

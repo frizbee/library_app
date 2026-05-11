@@ -4765,4 +4765,429 @@ Verification:
 - Ran bun run build successfully.
 ```
 
+in plan mode prompt:
+```txt
+plan to add on librarian dashboard ability to see user who borrowed a book
+```
 
+resposne:
+```txt
+Thinking: Planning the inspection
+I think we need to focus on planning for the inspection. I might need to review the current files that we already know about. It seems like checking the dashboard query and page could be helpful to plan more precisely. I need to ensure I'm allowed to read through everything as part of this process. It's all about making sure we have a clear path forward!
+I’ll inspect the current dashboard data shape and the page we just added, then outline the smallest backend/API and frontend changes needed.
+→ Read app/queries/librarian_dashboard_query.rb [offset=1, limit=220]
+→ Read app/javascript/src/pages/DashboardPage.jsx [offset=1, limit=360]
+→ Read app/controllers/api/borrowings_controller.rb [offset=1, limit=180]
+→ Read app/models/borrowing.rb [offset=1, limit=120]
+Thinking: Formulating a plan for the dashboard
+I need to create a concise plan for adding a feature on the librarian dashboard, allowing the librarian to see who borrowed a book. The existing borrowings index API can return the necessary data, but it doesn’t currently include active borrowings. I could either use the existing /api/borrowings or enhance the dashboard query. It might be best to ask the user for their preference, but using the existing endpoint could minimize backend changes and testing. Let's consider what they want!
+Thinking: Planning API options for the dashboard
+I'm currently in planning mode, considering possible options for the librarian dashboard. Since the API is already created, we don't need to make any edits. I should clarify whether the existing /api/borrowings shows all records to librarians. If the user only needs current borrowers, we could filter for active borrowings in the frontend. However, fetching all historical records could be less efficient. It's also important to ask if they prefer to see only active borrowings or include the full history. Let's solidify this plan!
+Recommended Plan
+1. Extend librarian dashboard data
+   - Add active_borrowings to LibrarianDashboardQuery.
+   - Shape each item like:
+          {
+       id,
+       borrowed_at,
+       due_date,
+       overdue,
+       user: { id, email },
+       book: { id, title, author, isbn }
+     }
+        - Query only active borrowings: Borrowing.active.includes(:book, :user).order(due_date: :asc).
+2. Add/Update backend tests
+   - Update dashboard query/request specs if they exist.
+   - Cover:
+     - librarian response includes active borrowings
+     - returned borrowings are excluded
+     - member dashboard does not expose other users’ borrowings
+3. Update frontend dashboard UI
+   - In DashboardPage.jsx, update LibrarianDashboard.
+   - Read dashboard.active_borrowings || [].
+   - Add a new section below stats and above overdue members:
+     - heading: “Currently borrowed books”
+     - each row/card shows book title, author, ISBN, borrower email, borrowed date, due date
+     - overdue badge if overdue === true
+   - Add empty state: “No books are currently borrowed.”
+4. Keep overdue section separate
+   - Keep the existing “Members with overdue books” section as-is.
+   - This avoids mixing “all borrowed books” with “problem/overdue members.”
+5. Verify
+   - Run backend specs for dashboard/query.
+   - Run bun run build.
+   - Manually check librarian /dashboard with:
+     - no borrowings
+     - active borrowings
+     - returned borrowings
+     - overdue borrowings
+Alternative
+Use existing GET /api/borrowings from the frontend and filter returned_at === null in React. I do not recommend this as the first choice because the dashboard already has a dedicated API and filtering historical records in the frontend is less clean.
+Question
+Should this show only currently borrowed books, or also borrowing history including returned books? My recommendation is currently borrowed only.
+```
+
+in build mode prompt:
+```txt
+implement according to plan, update BE dashboard, return user object, new section for FE dashboard, should be similar member with overdue, it should show book borrowed by current user, update specs
+```
+
+response:
+```txt
+I’ll update the dashboard query/API first, then add the librarian borrowed-books section and cover the backend behavior with specs.
+# Todos
+[•] 
+Inspect dashboard specs and factories
+[ ] 
+Add active borrowing user data to librarian dashboard query
+[ ] 
+Render active borrowings on librarian dashboard
+[ ] 
+Update backend specs for dashboard data
+[ ] 
+Run relevant specs and frontend build
+✱ Glob "spec/**/*dashboard*" in . (3 matches)
+✱ Glob "spec/factories/**/*.rb" in . (3 matches)
+✱ Glob "spec/requests/**/*.rb" in . (7 matches)
+✱ Glob "spec/queries/**/*.rb" in . (2 matches)
+→ Read spec/queries/librarian_dashboard_query_spec.rb [offset=1, limit=260]
+→ Read spec/requests/api/dashboard_spec.rb [offset=1, limit=260]
+→ Read spec/factories/borrowings.rb [offset=1, limit=180]
+→ Read spec/factories/books.rb [offset=1, limit=140]
+→ Read spec/factories/users.rb [offset=1, limit=160]
+Thinking: Interpreting user data
+I need to interpret that the "return user object" should show details about books borrowed by the current user. It seems like a librarian might see users with overdue items, so I'll think about how to add active borrowings. "Similar member with overdue" might mean I should display users grouped by their overdue books. I wonder if the phrasing about "current users" was a typo. Alright, let’s proceed with implementing that query and consider adding the date in JSON format.
+I found existing query and request specs. I’ll extend the dashboard response with active_borrowings, including the borrower user object, and exclude returned borrowings.
+# Todos
+[✓] 
+Inspect dashboard specs and factories
+[•] 
+Add active borrowing user data to librarian dashboard query
+[ ] 
+Render active borrowings on librarian dashboard
+[ ] 
+Update backend specs for dashboard data
+[ ] 
+Run relevant specs and frontend build
+← Patched app/queries/librarian_dashboard_query.rb
+  def call
+    {
+      role: "librarian",
+      stats: stats,
+      overdue_members: overdue_members
+    }
+  end
+      }
+    end
+  end
+  def overdue_book_json(borrowing)
+    {
+      id: borrowing.book.id,
+      title: borrowing.book.title,
+      author: borrowing.book.author,
+      due_date: borrowing.due_date
+    }
+  end
+end
+  def call
+    {
+      role: "librarian",
+      stats: stats,
+      active_borrowings: active_borrowings,
+      overdue_members: overdue_members
+    }
+  end
+      }
+    end
+  end
+  def active_borrowings
+    Borrowing.active.includes(:book, :user).order(due_date: :asc).map do |borrowing|
+      borrowing_json(borrowing)
+    end
+  end
+  def borrowing_json(borrowing)
+    {
+      id: borrowing.id,
+      user: user_json(borrowing.user),
+      book: book_json(borrowing.book),
+      borrowed_at: borrowing.borrowed_at,
+      due_date: borrowing.due_date,
+      returned_at: borrowing.returned_at,
+      overdue: borrowing.overdue?
+    }
+  end
+  def overdue_book_json(borrowing)
+    {
+      id: borrowing.book.id,
+      title: borrowing.book.title,
+      author: borrowing.book.author,
+      due_date: borrowing.due_date
+    }
+  end
+  def user_json(user)
+    {
+      id: user.id,
+      email: user.email
+    }
+  end
+  def book_json(book)
+    {
+      id: book.id,
+      title: book.title,
+      author: book.author,
+      isbn: book.isbn
+    }
+  end
+end
+# Todos
+[✓] 
+Inspect dashboard specs and factories
+[✓] 
+Add active borrowing user data to librarian dashboard query
+[•] 
+Render active borrowings on librarian dashboard
+[ ] 
+Update backend specs for dashboard data
+[ ] 
+Run relevant specs and frontend build
+The API now exposes active borrowed books with borrower data. I’m adding a librarian dashboard section that mirrors the member borrowing cards and shows the member who borrowed each book.
+← Patched app/javascript/src/pages/DashboardPage.jsx
+}
+function LibrarianDashboard({ dashboard }) {
+  const stats = dashboard.stats || {}
+  const overdueMembers = dashboard.overdue_members || []
+  return (
+    <>
+      <section className="mt-10">
+        <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.22em] text-blue-600">Overdue</p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950">Members with overdue books</h2>
+          </div>
+          <p className="text-sm text-slate-500">{overdueMembers.length} member{overdueMembers.length === 1 ? "" : "s"}</p>
+}
+function LibrarianDashboard({ dashboard }) {
+  const stats = dashboard.stats || {}
+  const activeBorrowings = dashboard.active_borrowings || []
+  const overdueMembers = dashboard.overdue_members || []
+  return (
+    <>
+      <section className="mt-10">
+        <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.22em] text-blue-600">Borrowed</p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950">Currently borrowed books</h2>
+          </div>
+          <p className="text-sm text-slate-500">{activeBorrowings.length} book{activeBorrowings.length === 1 ? "" : "s"}</p>
+        </div>
+        {activeBorrowings.length === 0 ? (
+          <EmptyState>No books are currently borrowed.</EmptyState>
+        ) : (
+          <div className="grid gap-5 lg:grid-cols-2">
+            {activeBorrowings.map((borrowing) => (
+              <article className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm" key={borrowing.id}>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h3 className="text-xl font-bold leading-tight text-slate-950">{borrowing.book.title}</h3>
+                    <p className="mt-2 text-sm text-slate-600">by {borrowing.book.author}</p>
+                  </div>
+                  {borrowing.overdue ? (
+                    <span className="w-fit rounded-full bg-red-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-red-700">
+                      Overdue
+                    </span>
+                  ) : null}
+                </div>
+                <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-slate-500">Borrowed by</dt>
+                    <dd className="mt-1 break-words font-semibold text-slate-800">{borrowing.user.email}</dd>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-slate-500">ISBN</dt>
+                    <dd className="mt-1 break-words font-semibold text-slate-800">{borrowing.book.isbn}</dd>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-slate-500">Borrowed</dt>
+                    <dd className="mt-1 font-semibold text-slate-800">{formatDate(borrowing.borrowed_at)}</dd>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-slate-500">Due date</dt>
+                    <dd className="mt-1 font-semibold text-slate-800">{formatDate(borrowing.due_date)}</dd>
+                  </div>
+                </dl>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="mt-10">
+        <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.22em] text-blue-600">Overdue</p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950">Members with overdue books</h2>
+          </div>
+          <p className="text-sm text-slate-500">{overdueMembers.length} member{overdueMembers.length === 1 ? "" : "s"}</p>
+# Todos
+[✓] 
+Inspect dashboard specs and factories
+[✓] 
+Add active borrowing user data to librarian dashboard query
+[✓] 
+Render active borrowings on librarian dashboard
+[•] 
+Update backend specs for dashboard data
+[ ] 
+Run relevant specs and frontend build
+Thinking: Updating specifications
+I think I need to update the specifications because there might be a failing due to a book being borrowed by the current user. It seems I should add a request for that and check the query specifications. This might clarify the situation and help me understand what needs to be done next. I want to make sure everything is accurate and up-to-date!
+← Patched spec/queries/librarian_dashboard_query_spec.rb
+          )
+        )
+      )
+    end
+  end
+end
+          )
+        )
+      )
+    end
+    it "returns active borrowings with user and book details" do
+      member = create(:user, email: "borrower@example.com")
+      active_borrowing = create(:borrowing, user: member, borrowed_at: 1.day.ago, due_date: 1.week.from_now)
+      create(:borrowing, user: member, returned_at: Time.current)
+      result = described_class.new.call
+      expect(result[:active_borrowings]).to contain_exactly(
+        hash_including(
+          id: active_borrowing.id,
+          user: {
+            id: member.id,
+            email: "borrower@example.com"
+          },
+          book: {
+            id: active_borrowing.book.id,
+            title: active_borrowing.book.title,
+            author: active_borrowing.book.author,
+            isbn: active_borrowing.book.isbn
+          },
+          borrowed_at: active_borrowing.borrowed_at,
+          due_date: active_borrowing.due_date,
+          returned_at: nil,
+          overdue: false
+        )
+      )
+    end
+  end
+end
+← Patched spec/requests/api/dashboard_spec.rb
+        )
+      )
+      expect(response.parsed_body["overdue_members"].to_s).not_to include(due_today_borrowing.book.title)
+    end
+  end
+end
+        )
+      )
+      expect(response.parsed_body["overdue_members"].to_s).not_to include(due_today_borrowing.book.title)
+    end
+    it "returns active borrowi[118;1:3ungs with the member who borrowed each book for a librarian" do
+      librarian = create(:user, :librarian)
+      member = create(:user, email: "borrower@example.com")
+      active_borrowing = create(:borrowing, user: member, book: create(:book, title: "Borrowed Book"), borrowed_at: 1.day.ago, due_date: 1.week.from_now)
+      returned_borrowing = create(:borrowing, user: member, book: create(:book, title: "Returned Book"), returned_at: Time.current)
+      sign_in librarian
+      get api_dashboard_path, headers: headers
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["active_borrowings"]).to contain_exactly(
+        hash_including(
+          "id" => active_borrowing.id,
+          "user" => hash_including(
+            "id" => member.id,
+            "email" => "borrower@example.com"
+          ),
+          "book" => hash_including(
+            "id" => active_borrowing.book.id,
+            "title" => "Borrowed Book",
+            "author" => active_borrowing.book.author,
+            "isbn" => active_borrowing.book.isbn
+          ),
+          "borrowed_at" => active_borrowing.borrowed_at.as_json,
+          "due_date" => active_borrowing.due_date.as_json,
+          "returned_at" => nil,
+          "overdue" => false
+        )
+      )
+      expect(response.parsed_body["active_borrowings"].to_s).not_to include(returned_borrowing.book.title)
+    end
+  end
+end
+# Todos
+[✓] 
+Inspect dashboard specs and factories
+[✓] 
+Add active borrowing user data to librarian dashboard query
+[✓] 
+Render active borrowings on librarian dashboard
+[✓] 
+Update backend specs for dashboard data
+[•] 
+Run relevant specs and frontend build
+Specs are updated for the new response shape. I’ll run the focused dashboard specs and the frontend build now.
+# Runs dashboard query and request specs
+$ bundle exec rspec spec/queries/librarian_dashboard_query_spec.rb spec/requests/api/dashboard_spec.rb
+........
+Finished in 1.53 seconds (files took 2.83 seconds to load)
+8 examples, 0 failures
+# Builds frontend assets with Bun
+$ bun run build
+$ bun bun.config.js
+# Todos
+[✓] 
+Inspect dashboard specs and factories
+[✓] 
+Add active borrowing user data to librarian dashboard query
+[✓] 
+Render active borrowings on librarian dashboard
+[✓] 
+Update backend specs for dashboard data
+[✓] 
+Run relevant specs and frontend build
+# Shows changed files summary
+$ git status --short
+M app/javascript/src/pages/DashboardPage.jsx
+ M app/queries/librarian_dashboard_query.rb
+ M docs/AI_USAGE.md
+ M spec/queries/librarian_dashboard_query_spec.rb
+ M spec/requests/api/dashboard_spec.rb
+# Shows implemented dashboard diff
+$ git diff -- app/queries/librarian_dashboard_query.rb app/javascript/src/pages/DashboardPage.jsx spec/queries/librarian_dashboard_query_spec.rb spec/requests/api/dashboard_spec.rb
+diff --git a/app/javascript/src/pages/DashboardPage.jsx b/app/javascript/src/pages/DashboardPage.jsx
+index d5837f9..cf844a2 100644
+--- a/app/javascript/src/pages/DashboardPage.jsx
++++ b/app/javascript/src/pages/DashboardPage.jsx
+@@ -36,6 +36,7 @@ function EmptyState({ children }) {
+ 
+ function LibrarianDashboard({ dashboard }) {
+   const stats = dashboard.stats || {}
++  const activeBorrowings = dashboard.active_borrowings || []
+   const overdueMembers = dashboard.overdue_members || []
+…
+Click to expand
+Implemented.
+Changes:
+- Backend LibrarianDashboardQuery now returns active_borrowings.
+- Each active borrowing includes:
+  - user: { id, email }
+  - book: { id, title, author, isbn }
+  - borrowed_at
+  - due_date
+  - returned_at
+  - overdue
+- Returned borrowings are excluded.
+- Librarian dashboard now has a “Currently borrowed books” section showing each borrowed book and who borrowed it.
+- Added specs for query and request coverage.
+Verified:
+- bundle exec rspec spec/queries/librarian_dashboard_query_spec.rb spec/requests/api/dashboard_spec.rb
+- bun run build
+Both passed.
+Note: docs/AI_USAGE.md is modified in the worktree, but I did not touch it.
+```

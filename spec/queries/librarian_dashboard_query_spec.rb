@@ -40,5 +40,33 @@ RSpec.describe LibrarianDashboardQuery do
         )
       )
     end
+
+    it "returns active borrowings with user and book details" do
+      member = create(:user, email: "borrower@example.com")
+      active_borrowing = create(:borrowing, user: member, borrowed_at: 1.day.ago, due_date: 1.week.from_now)
+      create(:borrowing, user: member, returned_at: Time.current)
+
+      result = described_class.new.call
+
+      expect(result[:active_borrowings]).to contain_exactly(
+        hash_including(
+          id: active_borrowing.id,
+          user: {
+            id: member.id,
+            email: "borrower@example.com"
+          },
+          book: {
+            id: active_borrowing.book.id,
+            title: active_borrowing.book.title,
+            author: active_borrowing.book.author,
+            isbn: active_borrowing.book.isbn
+          },
+          borrowed_at: active_borrowing.borrowed_at,
+          due_date: active_borrowing.due_date,
+          returned_at: nil,
+          overdue: false
+        )
+      )
+    end
   end
 end
