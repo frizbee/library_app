@@ -9,24 +9,37 @@ A full-stack Library Management System built with:
 
 ---
 
-# Requirements
+## Requirements
 
-- Ruby 3.x
+- Ruby 4.0.1
 - PostgreSQL
 - Bun
+- Bundler
 
 ---
 
-# Setup
+## Setup Guide
 
-## Install dependencies
+### 1. Install Runtime Dependencies
+
+Install Ruby from `.ruby-version`, PostgreSQL, and Bun before continuing.
+
+On macOS with Homebrew, PostgreSQL can be started with:
+
+```bash
+brew services start postgresql
+```
+
+The app uses PostgreSQL databases named `library_app_development` and `library_app_test`. Rails connects using your local PostgreSQL default connection, usually a local socket or port `5432`. No custom PostgreSQL port is required for this setup.
+
+### 2. Install App Dependencies
 
 ```bash
 bundle install
 bun install
 ```
 
-## Database setup
+### 3. Create and Seed the Database
 
 ```bash
 bin/rails db:create
@@ -34,20 +47,61 @@ bin/rails db:migrate
 bin/rails db:seed
 ```
 
-## Run application
+The seed task creates:
+
+- a librarian account
+- a member account
+- sample books
+- sample active and overdue borrowings for the member dashboard
+
+### 4. Start the App
 
 ```bash
 bin/dev
 ```
 
+This starts:
+
+- Rails server on `http://localhost:3000`
+- Bun build watcher
+- Vite dev server
+
+Open `http://localhost:3000` in your browser.
+
+### 5. Optional: Reset Local Data
+
+Use this when you want to rebuild the database from scratch:
+
+```bash
+bin/rails db:drop db:create db:migrate db:seed
+```
+
 ---
 
-# Test Suite
+## Useful Commands
 
-Run:
+Run the test suite:
 
 ```bash
 bundle exec rspec
+```
+
+Build frontend assets:
+
+```bash
+bun run build
+```
+
+Run Rails console:
+
+```bash
+bin/rails console
+```
+
+Run database migrations:
+
+```bash
+bin/rails db:migrate
 ```
 
 ---
@@ -60,7 +114,7 @@ email:
 librarian@example.com
 
 password:
-password123
+Password123
 
 ## Member
 
@@ -68,7 +122,7 @@ email:
 member@example.com
 
 password:
-password123
+Password123
 
 ---
 

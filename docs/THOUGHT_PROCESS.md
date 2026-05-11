@@ -86,3 +86,8 @@ Potential future improvements include:
 - Improved dashboard analytics
 - Docker setup for easier onboarding
 
+For larger datasets, search performance could be improved by:
+
+- adding PostgreSQL trigram indexes (`pg_trgm`)
+- implementing PostgreSQL full-text search
+- introducing dedicated search tools such as Elasticsearch if needed
