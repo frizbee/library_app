@@ -3890,4 +3890,241 @@ Result:
 140 examples, 0 failures
 ```
 
+prompt:
+```txt
+FE: add button to borrow the book, available only to member, place it bellow author name, above ISBN number. Button must be disabled if number of copies 0, don't check if member already borrowed this book.
+```
+
+response:
+```txt
+Thinking: Planning borrowing functionality
+I need to work on the borrowing request helper for the POST /api/borrowings. On click, I shouldn’t show a confirmation. It's important that only current members can borrow, so I’ll set a check for user role. The BooksPage should handle this with canManage and canBorrow properties. If available copies are zero, the button will be disabled. I’ll ensure BookCard props reflect onBorrow and isBorrowing. Also, I should update the backend to include available copies in book_json for consistency in specs.
+I’ll add available copy data to the books API, then wire a member-only Borrow button in BookCard that posts to /api/borrowings and refreshes the current page after a successful borrow.
+→ Read app/javascript/src/components/BookCard.jsx [offset=1, limit=160]
+→ Read app/javascript/src/pages/BooksPage.jsx [offset=1, limit=260]
+→ Read app/javascript/src/services/api.js [offset=1, limit=120]
+→ Read app/controllers/api/books_controller.rb [offset=60, limit=30]
+→ Read spec/requests/api/books_spec.rb [offset=38, limit=40]
+The current book JSON lacks available_copies, so I’ll expose it from the backend and use it to disable the borrow button. Then I’ll add the borrow helper and member-only UI handler.
+← Patched app/controllers/api/books_controller.rb
+    title: book.title,
+    author: book.author,
+    genre: book.genre,
+    isbn: book.isbn,
+    total_copies: book.total_copies
+  }
+end
+def pagination_json(pagy)
+← Patched spec/requests/api/books_spec.rb
+      "title" => "A Reader's Compass",
+      "author" => book.author,
+      "genre" => book.genre,
+      "isbn" => book.isbn,
+      "total_copies" => book.total_copies
+    )
+  )
+end
+it "allows a librarian to list books" do
+  create(:book)
+  sign_in librarian
+    "title" => "The Bookbinder's Map",
+    "author" => "Iris Calloway",
+    "genre" => "Adventure",
+    "isbn" => "9780063021426",
+    "total_copies" => 6
+  )
+end
+it "returns validation errors for invalid librarian params" do
+← Patched app/javascript/src/services/api.js
+export function deleteBook(id) {
+  return apiRequest(`/api/books/${id}`, { method: "DELETE" })
+}
+
+← Patched app/javascript/src/components/BookCard.jsx
+export default function BookCard({ book, canManage = false, onDelete }) {
+  return (
+    <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:border-blue-200 hover:shadow-lg">
+      <div className="grid gap-0 sm:grid-cols-[150px_1fr]">
+        <div className="bg-slate-900 p-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold leading-tight text-slate-950">{book.title}</h2>
+                <p className="mt-2 text-sm text-slate-600">by {book.author}</p>
+              </div>
+              <span className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                {book.genre}
+              </span>
+              <dd className="mt-1 break-words font-semibold text-slate-800">{book.isbn}</dd>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3">
+              <dt className="text-slate-500">Copies</dt>
+              <dd className="mt-1 font-semibold text-slate-800">{book.total_copies}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+← Patched app/javascript/src/pages/BooksPage.jsx
+import { useEffect, useState } from "react"
+import BookCard from "../components/BookCard"
+import BookSearchForm from "../components/BookSearchForm"
+import { currentSession, deleteBook, fetchBooks } from "../services/api"
+function pageFromUrl() {
+  const pageParam = new URLSearchParams(window.location.search).get("page")
+  const parsedPage = Number.parseInt(pageParam, 10)
+  const [page, setPage] = useState(pageFromUrl)
+  const [query, setQuery] = useState(queryFromUrl)
+  const [user, setUser] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [error, setError] = useState(null)
+  const [notice, setNotice] = useState(null)
+      setIsDeleting(false)
+    }
+  }
+  const pageNumbers = pagination
+    ? Array.from({ length: pagination.total_pages }, (_, index) => index + 1)
+    : []
+  const canManageBooks = user?.role === "librarian"
+  return (
+    <div className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-5xl rounded-3xl bg-white p-6 shadow-xl sm:p-10">
+              </div>
+              <div className="grid gap-5 lg:grid-cols-2">
+                {books.map((book) => (
+                  <BookCard book={book} canManage={canManageBooks && !isDeleting} key={book.id} onDelete={handleDeleteBook} />
+                ))}
+              </div>
+              <nav className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" aria-label="Books pagination">
+Borrow UI and available copy data are wired. I’ll run the affected backend specs and frontend build.
+# Runs affected book and borrowing specs
+$ bundle exec rspec spec/requests/api/books_spec.rb spec/requests/api/borrowings_spec.rb
+.............................................
+Finished in 3.35 seconds (files took 2.7 seconds to load)
+45 examples, 0 failures
+# Builds frontend after borrow button
+$ bun run build
+$ bun bun.config.js
+# Runs full backend spec suite
+$ bundle exec rspec spec/models spec/requests spec/policies spec/services
+.............................................................................................................................................
+Finished in 5.2 seconds (files took 2.48 seconds to load)
+141 examples, 0 failures
+Implemented member-only borrow button on the books page.
+Changed:
+- Backend book JSON now includes available_copies
+- BookCard shows Borrow book below the author and above ISBN/copies
+- Button is visible only for member users
+- Button is disabled when available_copies <= 0
+- Clicking sends POST /api/borrowings
+- After borrow, current books page refreshes and shows updated available copies
+- Duplicate/unavailable backend conflicts show an error if FE sends the request anyway
+Updated:
+- app/controllers/api/books_controller.rb
+- spec/requests/api/books_spec.rb
+- app/javascript/src/services/api.js
+- app/javascript/src/components/BookCard.jsx
+- app/javascript/src/pages/BooksPage.jsx
+Verified:
+bundle exec rspec spec/models spec/requests spec/policies spec/services
+bun run build
+Result:
+141 examples, 0 failures
+```
+
+prompt:
+```txt
+add cursor pointer to button.
+```
+
+response:
+```txt
+I’ll add pointer cursor styling to the interactive frontend buttons and verify the build.
+✱ Grep "<button|className=.*cursor" in app/javascript/src (13 matches)
+→ Read app/javascript/src/components/BookCard.jsx [offset=20, limit=35]
+→ Read app/javascript/src/pages/BooksPage.jsx [offset=255, limit=45]
+→ Read app/javascript/src/components/BookSearchForm.jsx [offset=24, limit=16]
+→ Read app/javascript/src/components/BookForm.jsx [offset=66, limit=16]
+→ Read app/javascript/src/components/AuthForm.jsx [offset=94, limit=12]
+← Patched app/javascript/src/components/BookCard.jsx
+<h2 className="text-xl font-bold leading-tight text-slate-950">{book.title}</h2>
+<p className="mt-2 text-sm text-slate-600">by {book.author}</p>
+{canBorrow ? (
+  <button
+    className="mt-4 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+    disabled={isBorrowing || availableCopies <= 0}
+    onClick={() => onBorrow?.(book)}
+    type="button"
+  >
+<a className="rounded-xl border border-slate-300 px-4 py-2 text-center text-sm font-semibold text-slate-800 transition hover:bg-slate-50" href={`/books/${book.id}/edit`}>
+  Edit book
+</a>
+<button
+  className="rounded-xl border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50"
+  onClick={() => onDelete?.(book)}
+  type="button"
+>
+  Delete book
+← Patched app/javascript/src/pages/BooksPage.jsx
+</div>
+<nav className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" aria-label="Books pagination">
+  <button
+    className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+    disabled={!pagination.previous_page || isLoading}
+    onClick={() => goToPage(pagination.previous_page)}
+    type="button"
+  >
+    {pageNumbers.map((pageNumber) => (
+      <button
+        className={
+          pageNumber === pagination.page
+            ? "rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white"
+            : "rounded-xl border border-slate-300 px-4 py-2 font-semibold text-slate-700 transition hover:bg-slate-50"
+        }
+        disabled={pageNumber === pagination.page || isLoading}
+        key={pageNumber}
+        onClick={() => goToPage(pageNumber)}
+    ))}
+  </div>
+  <button
+    className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+    disabled={!pagination.next_page || isLoading}
+    onClick={() => goToPage(pagination.next_page)}
+    type="button"
+  >
+← Patched app/javascript/src/components/BookSearchForm.jsx
+  type="search"
+  value={value}
+/>
+<button
+  className="rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
+  disabled={isLoading}
+  type="submit"
+>
+  Search
+← Patched app/javascript/src/components/BookForm.jsx
+<a className="rounded-xl border border-slate-300 px-5 py-3 text-center font-semibold text-slate-800 transition hover:bg-slate-50" href="/books">
+  Cancel
+</a>
+<button
+  className="rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
+  disabled={isSubmitting}
+  type="submit"
+>
+  {isSubmitting ? "Saving..." : isEdit ? "Update book" : "Create book"}
+← Patched app/javascript/src/components/AuthForm.jsx
+      />
+    </label>
+  ))}
+  <button className="w-full rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-blue-300" disabled={isSubmitting} type="submit">
+    {isSubmitting ? "Please wait..." : isSignup ? "Create account" : "Login"}
+  </button>
+</form>
+# Builds frontend after cursor styling
+$ bun run build
+$ bun bun.config.js
+Added cursor-pointer to frontend buttons while preserving disabled:cursor-not-allowed.
+Verified:
+bun run build
+```
+
 

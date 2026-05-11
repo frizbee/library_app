@@ -96,7 +96,7 @@ export default function AuthForm({ mode }) {
                 </label>
               ))}
 
-              <button className="w-full rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-blue-300" disabled={isSubmitting} type="submit">
+              <button className="w-full cursor-pointer rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-blue-300" disabled={isSubmitting} type="submit">
                 {isSubmitting ? "Please wait..." : isSignup ? "Create account" : "Login"}
               </button>
             </form>

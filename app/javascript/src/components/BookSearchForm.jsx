@@ -27,7 +27,7 @@ export default function BookSearchForm({ isLoading, onSubmit, query }) {
             value={value}
           />
           <button
-            className="rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
+            className="cursor-pointer rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
             disabled={isLoading}
             type="submit"
           >

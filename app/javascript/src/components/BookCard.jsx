@@ -1,4 +1,6 @@
-export default function BookCard({ book, canManage = false, onDelete }) {
+export default function BookCard({ book, canBorrow = false, canManage = false, isBorrowing = false, onBorrow, onDelete }) {
+  const availableCopies = book.available_copies ?? book.total_copies
+
   return (
     <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:border-blue-200 hover:shadow-lg">
       <div className="grid gap-0 sm:grid-cols-[150px_1fr]">
@@ -19,6 +21,16 @@ export default function BookCard({ book, canManage = false, onDelete }) {
               <div>
                 <h2 className="text-xl font-bold leading-tight text-slate-950">{book.title}</h2>
                 <p className="mt-2 text-sm text-slate-600">by {book.author}</p>
+                {canBorrow ? (
+                  <button
+                    className="mt-4 cursor-pointer rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                    disabled={isBorrowing || availableCopies <= 0}
+                    onClick={() => onBorrow?.(book)}
+                    type="button"
+                  >
+                    {availableCopies <= 0 ? "Unavailable" : isBorrowing ? "Borrowing..." : "Borrow book"}
+                  </button>
+                ) : null}
               </div>
               <span className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
                 {book.genre}
@@ -30,7 +42,7 @@ export default function BookCard({ book, canManage = false, onDelete }) {
                   Edit book
                 </a>
                 <button
-                  className="rounded-xl border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50"
+                  className="cursor-pointer rounded-xl border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50"
                   onClick={() => onDelete?.(book)}
                   type="button"
                 >
@@ -47,7 +59,7 @@ export default function BookCard({ book, canManage = false, onDelete }) {
             </div>
             <div className="rounded-xl bg-slate-50 p-3">
               <dt className="text-slate-500">Copies</dt>
-              <dd className="mt-1 font-semibold text-slate-800">{book.total_copies}</dd>
+              <dd className="mt-1 font-semibold text-slate-800">{availableCopies} available</dd>
             </div>
           </dl>
         </div>

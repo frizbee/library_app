@@ -68,3 +68,10 @@ export function updateBook(id, book) {
 export function deleteBook(id) {
   return apiRequest(`/api/books/${id}`, { method: "DELETE" })
 }
+
+export function borrowBook(bookId) {
+  return apiRequest("/api/borrowings", {
+    method: "POST",
+    body: JSON.stringify({ borrowing: { book_id: bookId } }),
+  })
+}

@@ -68,7 +68,7 @@ export default function BookForm({ book, errors = {}, isSubmitting, mode, onSubm
           Cancel
         </a>
         <button
-          className="rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
+          className="cursor-pointer rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
           disabled={isSubmitting}
           type="submit"
         >

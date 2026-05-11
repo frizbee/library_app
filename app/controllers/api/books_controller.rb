@@ -69,7 +69,8 @@ class Api::BooksController < ApplicationController
       author: book.author,
       genre: book.genre,
       isbn: book.isbn,
-      total_copies: book.total_copies
+      total_copies: book.total_copies,
+      available_copies: book.available_copies
     }
   end
 

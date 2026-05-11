@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import BookCard from "../components/BookCard"
 import BookSearchForm from "../components/BookSearchForm"
-import { currentSession, deleteBook, fetchBooks } from "../services/api"
+import { borrowBook, currentSession, deleteBook, fetchBooks } from "../services/api"
 
 function pageFromUrl() {
   const pageParam = new URLSearchParams(window.location.search).get("page")
@@ -39,6 +39,7 @@ export default function BooksPage() {
   const [query, setQuery] = useState(queryFromUrl)
   const [user, setUser] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [borrowingBookId, setBorrowingBookId] = useState(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
@@ -153,10 +154,36 @@ export default function BooksPage() {
     }
   }
 
+  async function handleBorrowBook(book) {
+    setBorrowingBookId(book.id)
+    setError(null)
+    setNotice(null)
+
+    try {
+      await borrowBook(book.id)
+      const data = await fetchBooks({ page, q: query })
+
+      setBooks(data.books)
+      setPagination(data.pagination)
+      setNotice(`"${book.title}" was borrowed.`)
+    } catch (requestError) {
+      if (requestError.response?.status === 409) {
+        setError(requestError.data?.errors?.join(", ") || "This book cannot be borrowed right now.")
+      } else if (requestError.response?.status === 403) {
+        setError("Only member users can borrow books.")
+      } else {
+        setError("Unable to borrow book. Please try again.")
+      }
+    } finally {
+      setBorrowingBookId(null)
+    }
+  }
+
   const pageNumbers = pagination
     ? Array.from({ length: pagination.total_pages }, (_, index) => index + 1)
     : []
   const canManageBooks = user?.role === "librarian"
+  const canBorrowBooks = user?.role === "member"
 
   return (
     <div className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6 lg:px-8">
@@ -219,13 +246,21 @@ export default function BooksPage() {
 
               <div className="grid gap-5 lg:grid-cols-2">
                 {books.map((book) => (
-                  <BookCard book={book} canManage={canManageBooks && !isDeleting} key={book.id} onDelete={handleDeleteBook} />
+                  <BookCard
+                    book={book}
+                    canBorrow={canBorrowBooks}
+                    canManage={canManageBooks && !isDeleting}
+                    isBorrowing={borrowingBookId === book.id}
+                    key={book.id}
+                    onBorrow={handleBorrowBook}
+                    onDelete={handleDeleteBook}
+                  />
                 ))}
               </div>
 
               <nav className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" aria-label="Books pagination">
                 <button
-                  className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="cursor-pointer rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={!pagination.previous_page || isLoading}
                   onClick={() => goToPage(pagination.previous_page)}
                   type="button"
@@ -238,8 +273,8 @@ export default function BooksPage() {
                     <button
                       className={
                         pageNumber === pagination.page
-                          ? "rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white"
-                          : "rounded-xl border border-slate-300 px-4 py-2 font-semibold text-slate-700 transition hover:bg-slate-50"
+                          ? "cursor-pointer rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed"
+                          : "cursor-pointer rounded-xl border border-slate-300 px-4 py-2 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed"
                       }
                       disabled={pageNumber === pagination.page || isLoading}
                       key={pageNumber}
@@ -252,7 +287,7 @@ export default function BooksPage() {
                 </div>
 
                 <button
-                  className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="cursor-pointer rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={!pagination.next_page || isLoading}
                   onClick={() => goToPage(pagination.next_page)}
                   type="button"

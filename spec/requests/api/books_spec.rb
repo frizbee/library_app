@@ -49,7 +49,25 @@ RSpec.describe "Api::Books", type: :request do
           "author" => book.author,
           "genre" => book.genre,
           "isbn" => book.isbn,
-          "total_copies" => book.total_copies
+          "total_copies" => book.total_copies,
+          "available_copies" => book.available_copies
+        )
+      )
+    end
+
+    it "includes available copies for each book" do
+      book = create(:book, total_copies: 2)
+      create(:borrowing, book:)
+
+      sign_in member
+      get api_books_path, headers: headers
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["books"]).to include(
+        hash_including(
+          "id" => book.id,
+          "total_copies" => 2,
+          "available_copies" => 1
         )
       )
     end
@@ -223,7 +241,8 @@ RSpec.describe "Api::Books", type: :request do
         "author" => "Iris Calloway",
         "genre" => "Adventure",
         "isbn" => "9780063021426",
-        "total_copies" => 6
+        "total_copies" => 6,
+        "available_copies" => 6
       )
     end
 
