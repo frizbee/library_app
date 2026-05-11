@@ -3,7 +3,7 @@ Rails.application.routes.draw do
     resource :session, only: :show
     resource :dashboard, only: :show
     resources :books
-    resources :borrowings, only: [:index, :show, :create] do
+    resources :borrowings, only: [:show, :create] do
       patch :return, on: :member
     end
   end

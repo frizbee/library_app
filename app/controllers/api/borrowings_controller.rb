@@ -2,14 +2,6 @@ class Api::BorrowingsController < ApplicationController
   before_action :authenticate_user!
   before_action :set_borrowing, only: %i[show return]
 
-  def index
-    authorize Borrowing
-
-    borrowings = current_user.librarian? ? Borrowing.includes(:book, :user).order(created_at: :desc) : current_user.borrowings.includes(:book, :user).order(created_at: :desc)
-
-    render json: borrowings.map { |borrowing| borrowing_json(borrowing) }
-  end
-
   def show
     authorize @borrowing
 

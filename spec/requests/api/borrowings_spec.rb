@@ -6,36 +6,6 @@ RSpec.describe "Api::Borrowings", type: :request do
   let(:librarian) { create(:user, :librarian) }
   let(:headers) { { "ACCEPT" => "application/json" } }
 
-  describe "GET /api/borrowings" do
-    it "requires authentication" do
-      get api_borrowings_path, headers: headers
-
-      expect(response).to have_http_status(:unauthorized)
-    end
-
-    it "allows a member to list only their borrowings" do
-      borrowing = create(:borrowing, user: member)
-      create(:borrowing, user: other_member)
-
-      sign_in member
-      get api_borrowings_path, headers: headers
-
-      expect(response).to have_http_status(:success)
-      expect(response.parsed_body).to contain_exactly(hash_including("id" => borrowing.id))
-    end
-
-    it "allows a librarian to list all borrowings" do
-      first_borrowing = create(:borrowing, user: member)
-      second_borrowing = create(:borrowing, user: other_member)
-
-      sign_in librarian
-      get api_borrowings_path, headers: headers
-
-      expect(response).to have_http_status(:success)
-      expect(response.parsed_body).to include(hash_including("id" => first_borrowing.id), hash_including("id" => second_borrowing.id))
-    end
-  end
-
   describe "GET /api/borrowings/:id" do
     it "requires authentication" do
       borrowing = create(:borrowing)
