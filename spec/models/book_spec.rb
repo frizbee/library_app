@@ -145,6 +145,40 @@ RSpec.describe Book, type: :model do
       expect(book.available_copies).to eq(2)
     end
 
+    it "decrements available copies when a book is borrowed" do
+      book = create(:book, total_copies: 2)
+
+      expect do
+        create(:borrowing, book:)
+      end.to change { book.reload.available_copies }.from(2).to(1)
+    end
+
+    it "increments available copies when a book is returned" do
+      book = create(:book, total_copies: 1)
+      borrowing = create(:borrowing, book:)
+
+      expect do
+        borrowing.update!(returned_at: Time.current)
+      end.to change { book.reload.available_copies }.from(0).to(1)
+    end
+
+    it "is unavailable when total copies is zero" do
+      book = create(:book, total_copies: 0)
+
+      expect(book.available_copies).to eq(0)
+      expect(book).not_to be_available
+    end
+
+    it "becomes unavailable after multiple users borrow all copies" do
+      book = create(:book, total_copies: 2)
+
+      create(:borrowing, user: create(:user), book:)
+      create(:borrowing, user: create(:user), book:)
+
+      expect(book.reload.available_copies).to eq(0)
+      expect(book).not_to be_available
+    end
+
     it "is available when active borrowings are fewer than total copies" do
       book = create(:book, total_copies: 2)
       create(:borrowing, book:)

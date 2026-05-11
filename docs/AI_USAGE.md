@@ -3675,4 +3675,219 @@ Result:
 127 examples, 0 failures
 ```
 
+in plan mode to double check prompt:
+```txt
+double check specs for:
+* member can borrow available book
+* member cannot borrow unavailable book
+* member cannot borrow same book twice
+* due date is 2 weeks from borrowed date
+* librarian can return a book
+* member cannot return a book
+* returned book increases available copies
+```
+
+in build mode prompt:
+```txt
+add missing specs and make sure to add once book has been borrowed - number of copies decrement, once retned - increment. book can't be borrowed if number of copies 0, muliple users borrowed same book, number of copies decremented to 0 - then book unavailable, same member can't borrow same book twice. Member can borrow same book after returned and it will be available to borrow
+```
+
+response:
+```txt
+Thinking: Patching specifications
+It seems I might need to edit the specs or logic a bit. I'm considering adding specifications in the book model, particularly around service and requests. There might be concerns about active borrowings and how multiple users could conflict with the total number of books. I think it's important to address that to avoid any issues. So, let's work on patching things up—I’ll get started on this!
+I’ll add the missing model, service, and request specs around availability/copy counts across borrow and return, including multiple users and same-member duplicate behavior.
+# Todos
+[•] 
+Add model specs for copy availability changes
+[ ] 
+Add service specs for borrow availability edge cases
+[ ] 
+Add request specs for return increasing availability
+[ ] 
+Run affected backend specs
+→ Read spec/models/book_spec.rb [offset=132, limit=80]
+→ Read spec/services/borrow_book_service_spec.rb [offset=1, limit=140]
+→ Read spec/requests/api/borrowings_spec.rb [offset=81, limit=140]
+I’ll add the missing assertions without changing production logic, since the current availability implementation should already support these cases.
+← Patched spec/models/book_spec.rb
+  expect(book.available_copies).to eq(2)
+end
+it "is available when active borrowings are fewer than total copies" do
+  book = create(:book, total_copies: 2)
+  create(:borrowing, book:)
+← Patched spec/services/borrow_book_service_spec.rb
+        expect(result.borrowing).to be_persisted
+      end.to change(Borrowing, :count).by(1)
+    end
+    it "sets borrowed at and due date two weeks apart" do
+      user = create(:user)
+      book = create(:book)
+        expect(result.errors).to include("Book is not available")
+      end.not_to change(Borrowing, :count)
+    end
+    it "fails when the user already has an active borrowing for the book" do
+      user = create(:user)
+      book = create(:book, total_copies: 2)
+      create(:borrowing, user:, book:)
+        expect(result).to be_success
+      end.to change(Borrowing, :count).by(1)
+    end
+  end
+end
+← Patched spec/requests/api/borrowings_spec.rb
+      expect do
+        post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
+      end.to change(Borrowing, :count).by(1)
+      borrowing = Borrowing.last
+      expect(response).to have_http_status(:created)
+      expect(response.parsed_body).to include("id" => borrowing.id, "returned_at" => nil)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body["errors"]).to include("Book is not available")
+    end
+    it "prevents duplicate active borrowings by the same member" do
+      book = create(:book, total_copies: 2)
+      create(:borrowing, user: member, book:)
+      expect do
+        post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
+      end.to change(Borrowing, :count).by(1)
+      expect(response).to have_http_status(:created)
+    end
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body["returned_at"]).to be_present
+      expect(borrowing.reload.returned_at).to be_present
+    end
+  end
+end
+# Todos
+[✓] 
+Add model specs for copy availability changes
+[✓] 
+Add service specs for borrow availability edge cases
+[✓] 
+Add request specs for return increasing availability
+[•] 
+Run affected backend specs
+The missing specs are added. I’ll run the affected specs and fix any failures.
+# Runs affected borrowing availability specs
+$ bundle exec rspec spec/models/book_spec.rb spec/services/borrow_book_service_spec.rb spec/requests/api/borrowings_spec.rb
+...........................................................
+Finished in 2.89 seconds (files took 2.73 seconds to load)
+59 examples, 0 failures
+# Runs full backend spec suite
+$ bundle exec rspec spec/models spec/requests spec/policies spec/services
+............................................................................................................................................
+Finished in 4.7 seconds (files took 2.5 seconds to load)
+140 examples, 0 failures
+# Todos
+[✓] 
+Add model specs for copy availability changes
+[✓] 
+Add service specs for borrow availability edge cases
+[✓] 
+Add request specs for return increasing availability
+[✓] 
+Run affected backend specs
+Added the missing specs for borrowing availability and copy count behavior.
+Covered now:
+- book available copies decrement after borrow
+- book available copies increment after return
+- book with total_copies: 0 cannot be borrowed
+- multiple users can borrow same book until copies reach 0
+- after copies reach 0, book is unavailable
+- same member cannot borrow same book twice while active
+- same member can borrow same book again after returned
+- returning a book through API increases available copies
+Updated:
+- spec/models/book_spec.rb
+- spec/services/borrow_book_service_spec.rb
+- spec/requests/api/borrowings_spec.rb
+Verified:
+bundle exec rspec spec/models spec/requests spec/policies spec/services
+Result:
+140 examples, 0 failures
+```
+
+prompt:
+```txt
+add correct resopnse code to create method if book is not available, run out of copies, or member aready borrowed this book in BE, just in case if FE send that request. update specs for that with correct status codes.
+```
+
+response:
+```txt
+Thinking: Modifying status codes
+I’m thinking about modifying the status codes. It seems like using the "correct response code" could conflict with the 409 code for unavailable/run out copies or duplicates, especially since it’s currently 422. I need to decide on this! For domain conflicts, a 409 Conflict is appropriate. I’m considering updating the controller create to map these errors, while ensuring that if errors indicate a book is not available or a duplicate, it should return that conflict status.
+I’ll update borrowing create failures for unavailable/out-of-copies/duplicate active borrowing to return 409 Conflict, then adjust request specs to lock that behavior.
+✱ Grep "Book is not available|already actively borrowed|unprocessable_content" in spec/requests/api/borrowings_spec.rb (8 matches)
+→ Read app/controllers/api/borrowings_controller.rb [offset=19, limit=25]
+← Patched app/controllers/api/borrowings_controller.rb
+  if result.success?
+    render json: borrowing_json(result.borrowing), status: :created
+  else
+    render json: { errors: result.errors }, status: :unprocessable_entity
+  end
+end
+def return
+def borrowing_params
+  params.require(:borrowing).permit(:book_id)
+end
+def borrowing_json(borrowing)
+  {
+    id: borrowing.id,
+    user: {
+← Patched spec/requests/api/borrowings_spec.rb
+  expect do
+    post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
+  end.not_to change(Borrowing, :count)
+  expect(response).to have_http_status(:unprocessable_content)
+  expect(response.parsed_body["errors"]).to include("Book is not available")
+end
+it "prevents borrowing a book with zero copies" do
+  expect do
+    post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
+  end.not_to change(Borrowing, :count)
+  expect(response).to have_http_status(:unprocessable_content)
+  expect(response.parsed_body["errors"]).to include("Book is not available")
+end
+it "allows multiple users to borrow the same book until copies are depleted" do
+  expect do
+    post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
+  end.not_to change(Borrowing, :count)
+  expect(response).to have_http_status(:unprocessable_content)
+  expect(response.parsed_body["errors"]).to include("Book is not available")
+end
+it "prevents duplicate active borrowings by the same member" do
+  expect do
+    post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
+  end.not_to change(Borrowing, :count)
+  expect(response).to have_http_status(:unprocessable_content)
+  expect(response.parsed_body["errors"]).to include("Book is already actively borrowed by this user")
+end
+it "allows borrowing the same book after the previous borrowing is returned" do
+Borrowing conflict failures now map to 409. I’ll run the borrowing request specs and full backend suite.
+# Runs borrowing request specs
+$ bundle exec rspec spec/requests/api/borrowings_spec.rb
+.....................
+Finished in 2.18 seconds (files took 2.73 seconds to load)
+21 examples, 0 failures
+# Runs full backend spec suite
+$ bundle exec rspec spec/models spec/requests spec/policies spec/services
+............................................................................................................................................
+Finished in 4.64 seconds (files took 2.46 seconds to load)
+140 examples, 0 failures
+Updated borrowing create failure responses.
+Now POST /api/borrowings returns 409 Conflict when:
+- book is not available
+- book has run out of copies
+- member already actively borrowed the same book
+Kept 422 Unprocessable Entity for other validation failures.
+Updated:
+- app/controllers/api/borrowings_controller.rb
+- spec/requests/api/borrowings_spec.rb
+Verified:
+bundle exec rspec spec/models spec/requests spec/policies spec/services
+Result:
+140 examples, 0 failures
+```
+
 

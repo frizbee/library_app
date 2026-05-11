@@ -97,6 +97,7 @@ RSpec.describe "Api::Borrowings", type: :request do
       expect do
         post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
       end.to change(Borrowing, :count).by(1)
+        .and change { book.reload.available_copies }.from(1).to(0)
 
       borrowing = Borrowing.last
       expect(response).to have_http_status(:created)
@@ -128,7 +129,50 @@ RSpec.describe "Api::Borrowings", type: :request do
         post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
       end.not_to change(Borrowing, :count)
 
-      expect(response).to have_http_status(:unprocessable_content)
+      expect(response).to have_http_status(:conflict)
+      expect(response.parsed_body["errors"]).to include("Book is not available")
+    end
+
+    it "prevents borrowing a book with zero copies" do
+      book = create(:book, total_copies: 0)
+
+      sign_in member
+
+      expect do
+        post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
+      end.not_to change(Borrowing, :count)
+
+      expect(response).to have_http_status(:conflict)
+      expect(response.parsed_body["errors"]).to include("Book is not available")
+    end
+
+    it "allows multiple users to borrow the same book until copies are depleted" do
+      book = create(:book, total_copies: 2)
+
+      sign_in member
+      post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
+      sign_out member
+
+      sign_in other_member
+      post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
+
+      expect(response).to have_http_status(:created)
+      expect(book.reload.available_copies).to eq(0)
+      expect(book).not_to be_available
+    end
+
+    it "prevents borrowing after multiple users deplete all copies" do
+      book = create(:book, total_copies: 2)
+      create(:borrowing, user: member, book:)
+      create(:borrowing, user: other_member, book:)
+
+      sign_in create(:user)
+
+      expect do
+        post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
+      end.not_to change(Borrowing, :count)
+
+      expect(response).to have_http_status(:conflict)
       expect(response.parsed_body["errors"]).to include("Book is not available")
     end
 
@@ -142,7 +186,7 @@ RSpec.describe "Api::Borrowings", type: :request do
         post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
       end.not_to change(Borrowing, :count)
 
-      expect(response).to have_http_status(:unprocessable_content)
+      expect(response).to have_http_status(:conflict)
       expect(response.parsed_body["errors"]).to include("Book is already actively borrowed by this user")
     end
 
@@ -155,6 +199,7 @@ RSpec.describe "Api::Borrowings", type: :request do
       expect do
         post api_borrowings_path, params: { borrowing: { book_id: book.id } }, headers: headers
       end.to change(Borrowing, :count).by(1)
+        .and change { book.reload.available_copies }.from(1).to(0)
 
       expect(response).to have_http_status(:created)
     end
@@ -194,6 +239,21 @@ RSpec.describe "Api::Borrowings", type: :request do
       expect(response).to have_http_status(:success)
       expect(response.parsed_body["returned_at"]).to be_present
       expect(borrowing.reload.returned_at).to be_present
+    end
+
+    it "returning a book increases available copies" do
+      book = create(:book, total_copies: 1)
+      borrowing = create(:borrowing, user: member, book:)
+
+      expect(book.reload.available_copies).to eq(0)
+
+      sign_in librarian
+
+      expect do
+        patch return_api_borrowing_path(borrowing), headers: headers
+      end.to change { book.reload.available_copies }.from(0).to(1)
+
+      expect(response).to have_http_status(:success)
     end
   end
 end

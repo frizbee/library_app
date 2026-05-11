@@ -26,7 +26,7 @@ class Api::BorrowingsController < ApplicationController
     if result.success?
       render json: borrowing_json(result.borrowing), status: :created
     else
-      render json: { errors: result.errors }, status: :unprocessable_entity
+      render json: { errors: result.errors }, status: borrowing_failure_status(result.errors)
     end
   end
 
@@ -45,6 +45,15 @@ class Api::BorrowingsController < ApplicationController
 
   def borrowing_params
     params.require(:borrowing).permit(:book_id)
+  end
+
+  def borrowing_failure_status(errors)
+    conflict_errors = [
+      "Book is not available",
+      "Book is already actively borrowed by this user"
+    ]
+
+    (errors & conflict_errors).any? ? :conflict : :unprocessable_entity
   end
 
   def borrowing_json(borrowing)
