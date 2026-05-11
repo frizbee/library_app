@@ -14,6 +14,7 @@ Rails.application.routes.draw do
   get "login", to: "home#index"
   get "books/new", to: "home#index"
   get "books/:id/edit", to: "home#index"
+  get "books/:id", to: "home#index"
   get "books", to: "home#index"
 
   devise_for :users, controllers: {

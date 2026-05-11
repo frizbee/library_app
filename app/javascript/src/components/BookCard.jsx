@@ -19,7 +19,11 @@ export default function BookCard({ book, canBorrow = false, canManage = false, i
           <div>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-xl font-bold leading-tight text-slate-950">{book.title}</h2>
+                    <h2 className="text-xl font-bold leading-tight text-slate-950">
+                      <a className="transition hover:text-blue-700" href={`/books/${book.id}`}>
+                        {book.title}
+                      </a>
+                    </h2>
                 <p className="mt-2 text-sm text-slate-600">by {book.author}</p>
                 {canBorrow ? (
                   <button
@@ -62,6 +66,10 @@ export default function BookCard({ book, canBorrow = false, canManage = false, i
               <dd className="mt-1 font-semibold text-slate-800">{availableCopies} available</dd>
             </div>
           </dl>
+
+          <a className="mt-4 inline-block text-sm font-semibold text-blue-700 transition hover:text-blue-900" href={`/books/${book.id}`}>
+            View details
+          </a>
         </div>
       </div>
     </article>
