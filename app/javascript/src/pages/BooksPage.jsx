@@ -217,16 +217,24 @@ export default function BooksPage() {
             </div>
           ) : null}
 
+          {error && books.length > 0 ? (
+            <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800">
+              {error}
+            </div>
+          ) : null}
+
           {isLoading ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm font-medium text-slate-600">
               Loading books...
             </div>
-          ) : error ? (
+          ) : error && books.length === 0 ? (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
               <p className="font-semibold">{error}</p>
-              <a className="mt-4 inline-block rounded-xl bg-amber-600 px-5 py-3 font-semibold text-white transition hover:bg-amber-700" href="/login">
-                Login
-              </a>
+              {error === "Please login to view the book collection." ? (
+                <a className="mt-4 inline-block rounded-xl bg-amber-600 px-5 py-3 font-semibold text-white transition hover:bg-amber-700" href="/login">
+                  Login
+                </a>
+              ) : null}
             </div>
           ) : books.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm font-medium text-slate-600">
