@@ -4211,3 +4211,29 @@ Updated:
 Verified:
 bun run build
 ```
+
+prompt:
+```txt
+add autohide for error message popup bar, after 5 sec it shoud be hidden and keep close button so user can hide it.
+```
+
+response:
+```txt
+I’ll add auto-hide behavior inside the toast component while keeping the manual close button, then run the frontend build.
+→ Read app/javascript/src/components/NotificationToast.jsx [offset=1, limit=120]
+← Patched app/javascript/src/components/NotificationToast.jsx
+export default function NotificationToast({ message, onClose, type = "error" }) {
+  if (!message) return null
+  const styles = type === "success"
+    ? "border-green-200 bg-green-50 text-green-800"
+# Builds frontend after toast autohide
+$ bun run build
+$ bun bun.config.js
+Added auto-hide to the popup notification.
+Behavior:
+- Toast hides automatically after 5 seconds
+- Close button still works manually
+- Timer resets when a new message appears
+Verified:
+bun run build
+```

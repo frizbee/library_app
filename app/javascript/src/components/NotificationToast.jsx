@@ -1,4 +1,18 @@
+import { useEffect } from "react"
+
 export default function NotificationToast({ message, onClose, type = "error" }) {
+  useEffect(() => {
+    if (!message) return undefined
+
+    const timeoutId = window.setTimeout(() => {
+      onClose?.()
+    }, 5000)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [message, onClose])
+
   if (!message) return null
 
   const styles = type === "success"
