@@ -4237,3 +4237,374 @@ Behavior:
 Verified:
 bun run build
 ```
+
+in plan mode prompt:
+```txt
+plan to create dashboard page with requirements: Librarian:
+A dashboard showing total books, total borrowed books, books due today,
+and a list of members with overdue books.
+Member:
+A dashboard showing books they've borrowed, their due dates, and any
+overdue books. 
+```
+
+response:
+```txt
+Thinking: Planning for file inspection
+I need a plan here. It seems like reading files is a priority, and I'll need to inspect the current files to see what's in them. Maybe that's enough for what I'm trying to do? I also need to ensure I'm using tools in a read-only manner so that I don't accidentally modify anything. That way, I can gather the information I need without messing things up!
+I’ll review the existing borrowing/book/user APIs and frontend routing structure in read-only mode, then outline a backend and frontend plan for role-based dashboards.
+→ Read app/controllers/api/borrowings_controller.rb [offset=1, limit=220]
+→ Read app/models/borrowing.rb [offset=1, limit=160]
+→ Read app/models/book.rb [offset=1, limit=120]
+→ Read app/models/user.rb [offset=1, limit=120]
+→ Read config/routes.rb [offset=1, limit=120]
+→ Read app/javascript/src/routes.jsx [offset=1, limit=120]
+→ Read app/javascript/src/pages/HomePage.jsx [offset=1, limit=160]
+→ Read app/javascript/src/services/api.js [offset=1, limit=140]
+Plan
+1. Add Dashboard API Route
+Add a single role-aware endpoint:
+namespace :api do
+  resource :dashboard, only: :show
+end
+Endpoint:
+GET /api/dashboard
+Why one endpoint:
+- frontend can call one API after login
+- backend decides response shape based on current_user.role
+- avoids exposing librarian/member dashboard data through separate routes unnecessarily
+2. Create Dashboard Controller
+Add:
+app/controllers/api/dashboards_controller.rb
+Behavior:
+- before_action :authenticate_user!
+- call role-specific query/service
+- return JSON
+Pseudo:
+class Api::DashboardsController < ApplicationController
+  before_action :authenticate_user!
+  def show
+    if current_user.librarian?
+      render json: LibrarianDashboardQuery.new.call
+    else
+      render json: MemberDashboardQuery.new(current_user).call
+    end
+  end
+end
+3. Use Query Objects
+Add:
+app/queries/librarian_dashboard_query.rb
+app/queries/member_dashboard_query.rb
+This keeps controller thin and follows the project guidance.
+4. Librarian Dashboard Query
+Required data:
+- total books
+- total borrowed books
+- books due today
+- list of members with overdue books
+Suggested response:
+{
+  "role": "librarian",
+  "stats": {
+    "total_books": 20,
+    "total_borrowed_books": 7,
+    "books_due_today": 2
+  },
+  "overdue_members": [
+    {
+      "id": 1,
+      "email": "member@example.com",
+      "overdue_books": [
+        {
+          "id": 10,
+          "title": "The Silent Archive",
+          "due_date": "2026-05-01T00:00:00Z"
+        }
+      ]
+    }
+  ]
+}
+Query logic:
+- total_books: probably Book.count, or Book.sum(:total_copies) depending interpretation.
+- I recommend Book.count because requirement says “total books”, and existing app treats each Book row as a title with copies.
+- total_borrowed_books: Borrowing.active.count
+- books_due_today: Borrowing.active.where(due_date: Time.zone.today.all_day).count
+- overdue members:
+  - Borrowing.overdue.includes(:user, :book).group_by(&:user)
+5. Member Dashboard Query
+Required data:
+- books they’ve borrowed
+- due dates
+- overdue books
+Suggested response:
+{
+  "role": "member",
+  "borrowings": [
+    {
+      "id": 1,
+      "book": {
+        "id": 10,
+        "title": "The Silent Archive",
+        "author": "Miriam Hale"
+      },
+      "borrowed_at": "2026-05-01T00:00:00Z",
+      "due_date": "2026-05-15T00:00:00Z",
+      "returned_at": null,
+      "overdue": true
+    }
+  ],
+  "overdue_books": [
+    {
+      "id": 1,
+      "book": {
+        "id": 10,
+        "title": "The Silent Archive",
+        "author": "Miriam Hale"
+      },
+      "due_date": "2026-05-15T00:00:00Z"
+    }
+  ]
+}
+Query logic:
+- borrowings: current_user.borrowings.active.includes(:book).order(due_date: :asc)
+- overdue_books: current_user.borrowings.overdue.includes(:book).order(due_date: :asc)
+6. Time Handling
+Use Time.zone.today.all_day for due today:
+Borrowing.active.where(due_date: Time.zone.today.all_day)
+Use existing Borrowing.overdue scope for overdue.
+Potential improvement:
+- update Borrowing.overdue to use Time.zone.now instead of Time.current if project prefers zone consistency. Time.current is already zone-aware in Rails, so current code is acceptable.
+7. Authorization
+Since this is only current-user dashboard:
+- authentication may be enough
+- no Pundit policy strictly needed
+But to stay consistent:
+- either keep it simple with authenticate_user!
+- or add DashboardPolicy#show?
+I recommend no separate policy for now because:
+- endpoint returns only current user’s own data for members
+- librarians get librarian-wide dashboard by role check
+- authenticate_user! + role branch is simple and explainable
+8. Backend Specs
+Add request spec:
+spec/requests/api/dashboard_spec.rb
+Cover:
+- unauthenticated returns 401
+- member gets member dashboard
+- member dashboard includes their active borrowings
+- member dashboard does not include other members’ borrowings
+- member dashboard includes overdue books
+- librarian gets librarian dashboard
+- librarian total books
+- librarian total borrowed books
+- librarian books due today
+- librarian overdue members list
+Add query specs:
+spec/queries/librarian_dashboard_query_spec.rb
+spec/queries/member_dashboard_query_spec.rb
+Cover each public #call.
+Because AGENTS says services/controllers/models need specs, query specs are not explicitly required, but project docs prefer query objects. I would test them.
+9. Frontend Route
+Add React page:
+app/javascript/src/pages/DashboardPage.jsx
+Add route:
+"/dashboard": DashboardPage
+Add Rails fallback:
+get "dashboard", to: "home#index"
+Add API helper:
+export function fetchDashboard() {
+  return apiRequest("/api/dashboard")
+}
+10. Frontend Dashboard Rendering
+DashboardPage behavior:
+- call /api/dashboard
+- if 401, show login prompt
+- if role === "librarian", render librarian dashboard
+- if role === "member", render member dashboard
+Suggested components:
+app/javascript/src/components/dashboard/StatCard.jsx
+app/javascript/src/components/dashboard/LibrarianDashboard.jsx
+app/javascript/src/components/dashboard/MemberDashboard.jsx
+Could keep in one page initially, but dashboard has enough structure that components are cleaner.
+11. Home Page Link
+On HomePage, when logged in, add:
+Dashboard
+Link:
+/dashboard
+12. Verification
+Backend:
+bundle exec rspec spec/requests/api/dashboard_spec.rb spec/queries
+bundle exec rspec spec/models spec/requests spec/policies spec/services spec/queries
+Frontend:
+bun run build
+Open Question
+For librarian “total books”, should it mean:
+- number of book records/titles: Book.count
+- total physical copies: Book.sum(:total_copies)
+I recommend Book.count for “total books” and optionally add total_copies later if needed.
+```
+
+prompt:
+```txt
+implement BE dashboard route with controller and queries for member and librarian. handle timings and authnetication, it should include authenticate_user! add specs
+```
+
+response:
+```txt
+I’ll add the role-aware dashboard API, query objects for librarian/member payloads, and request/query specs covering authentication, due-today, overdue, and user scoping.
+# Todos
+[•] 
+Add dashboard API route and controller
+[ ] 
+Create librarian and member dashboard queries
+[ ] 
+Add request specs for dashboard endpoint
+[ ] 
+Add query specs for dashboard payloads
+[ ] 
+Run backend specs and route verification
+← Patched config/routes.rb
+Rails.application.routes.draw do
+  namespace :api do
+    resource :session, only: :show
+    resources :books
+    resources :borrowings, only: [:index, :show, :create] do
+      patch :return, on: :member
+    end
+# Created app/controllers/api/dashboards_controller.rb
+# Created app/queries/librarian_dashboard_query.rb
+# Created app/queries/member_dashboard_query.rb
+# Todos
+[✓] 
+Add dashboard API route and controller
+[✓] 
+Create librarian and member dashboard queries
+[•] 
+Add request specs for dashboard endpoint
+[ ] 
+Add query specs for dashboard payloads
+[ ] 
+Run backend specs and route verification
+# Created spec/requests/api/dashboard_spec.rb
+# Created spec/queries/member_dashboard_query_spec.rb
+# Created spec/queries/librarian_dashboard_query_spec.rb
+# Todos
+[✓] 
+Add dashboard API route and controller
+[✓] 
+Create librarian and member dashboard queries
+[✓] 
+Add request specs for dashboard endpoint
+[✓] 
+Add query specs for dashboard payloads
+[•] 
+Run backend specs and route verification
+Dashboard route, queries, and specs are added. I’ll run the targeted dashboard specs first and fix any failures.
+# Runs dashboard request and query specs
+$ bundle exec rspec spec/requests/api/dashboard_spec.rb spec/queries/member_dashboard_query_spec.rb spec/queries/librarian_dashboard_query_spec.rb
+...F..F.
+Failures:
+  1) Api::Dashboard GET /api/dashboard returns a librarian dashboard with stats and overdue members
+     Failure/Error: due_today_borrowing = create(:borrowing, due_date: Time.zone.now)
+     ActiveRecord::RecordInvalid:
+       Validation failed: Due date must be after borrowed at
+     # ./spec/requests/api/dashboard_spec.rb:58:in 'block (3 levels) in <top (required)>'
+…
+Click to expand
+The due-today test data used a due date equal to or before the factory’s borrowed time. I’ll set borrowed_at earlier today and due_date later today so validations match real borrowing rules.
+← Patched spec/requests/api/dashboard_spec.rb
+it "returns a librarian dashboard with stats and overdue members" do
+  librarian = create(:user, :librarian)
+  overdue_member = create(:user, email: "overdue@example.com")
+  create(:book)
+  due_today_borrowing = create(:borrowing, due_date: Time.zone.now)
+  overdue_borrowing = create(:borrowing, user: overdue_member, borrowed_at: 3.weeks.ago, due_date: 1.week.ago)
+  create(:borrowing, returned_at: Time.current)
+  sign_in librarian
+← Patched spec/queries/librarian_dashboard_query_spec.rb
+RSpec.describe LibrarianDashboardQuery do
+  describe "#call" do
+    it "returns librarian dashboard stats" do
+      create_list(:book, 2)
+      create(:borrowing, due_date: Time.zone.now)
+      create(:borrowing, due_date: 1.week.from_now)
+      create(:borrowing, returned_at: Time.current)
+      result = described_class.new.call
+# Reruns dashboard specs
+$ bundle exec rspec spec/requests/api/dashboard_spec.rb spec/queries/member_dashboard_query_spec.rb spec/queries/librarian_dashboard_query_spec.rb
+...F....
+Failures:
+  1) Api::Dashboard GET /api/dashboard returns a librarian dashboard with stats and overdue members
+     Failure/Error: expect(response.parsed_body["overdue_members"].to_s).not_to include(due_today_borrowing.book.title)
+       expected "[{\"id\" => 1052, \"email\" => \"overdue@example.com\", \"overdue_books\" => [{\"id\" => 1089, \"tit...e Silent Archive\", \"author\" => \"Miriam Hale\", \"due_date\" => \"2026-05-04T02:57:35.976Z\"}]}]" not to include "The Silent Archive"
+     # ./spec/requests/api/dashboard_spec.rb:85:in 'block (3 levels) in <top (required)>'
+Finished in 1.1 seconds (files took 2.53 seconds to load)
+…
+Click to expand
+← Patched spec/requests/api/dashboard_spec.rb
+it "returns a librarian dashboard with stats and overdue members" do
+  librarian = create(:user, :librarian)
+  overdue_member = create(:user, email: "overdue@example.com")
+  create(:book)
+  due_today_borrowing = create(:borrowing, borrowed_at: Time.zone.now - 1.hour, due_date: Time.zone.now + 1.hour)
+  overdue_borrowing = create(:borrowing, user: overdue_member, borrowed_at: 3.weeks.ago, due_date: 1.week.ago)
+  create(:borrowing, returned_at: Time.current)
+  sign_in librarian
+  get api_dashboard_path, headers: headers
+# Reruns dashboard specs after title fix
+$ bundle exec rspec spec/requests/api/dashboard_spec.rb spec/queries/member_dashboard_query_spec.rb spec/queries/librarian_dashboard_query_spec.rb
+........
+Finished in 1.08 seconds (files took 2.62 seconds to load)
+8 examples, 0 failures
+Dashboard specs now pass. I’ll run the full backend suite including queries and verify the route.
+# Runs full backend specs with dashboard
+$ bundle exec rspec spec/models spec/requests spec/policies spec/services spec/queries
+.....................................................................................................................................................
+Finished in 5.71 seconds (files took 2.67 seconds to load)
+149 examples, 0 failures
+# Verifies dashboard API route
+$ bin/rails routes -g dashboard
+Prefix Verb URI Pattern              Controller#Action
+api_dashboard GET  /api/dashboard(.:format) api/dashboards#show
+# Todos
+[✓] 
+Add dashboard API route and controller
+[✓] 
+Create librarian and member dashboard queries
+[✓] 
+Add request specs for dashboard endpoint
+[✓] 
+Add query specs for dashboard payloads
+[✓] 
+Run backend specs and route verification
+Implemented backend dashboard API.
+Added:
+- GET /api/dashboard
+- Api::DashboardsController#show
+- LibrarianDashboardQuery
+- MemberDashboardQuery
+Dashboard behavior:
+- Requires authenticate_user!
+- Librarian response includes:
+  - total_books
+  - total_borrowed_books
+  - books_due_today
+  - overdue_members
+- Member response includes:
+  - active borrowed books
+  - due dates
+  - overdue books
+Added specs:
+- spec/requests/api/dashboard_spec.rb
+- spec/queries/librarian_dashboard_query_spec.rb
+- spec/queries/member_dashboard_query_spec.rb
+Verified:
+bundle exec rspec spec/models spec/requests spec/policies spec/services spec/queries
+bin/rails routes -g dashboard
+Result:
+149 examples, 0 failures
+Route:
+GET /api/dashboard -> api/dashboards#show
+```
+
+

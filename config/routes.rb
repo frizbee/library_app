@@ -1,6 +1,7 @@
 Rails.application.routes.draw do
   namespace :api do
     resource :session, only: :show
+    resource :dashboard, only: :show
     resources :books
     resources :borrowings, only: [:index, :show, :create] do
       patch :return, on: :member
