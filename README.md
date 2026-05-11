@@ -9,6 +9,14 @@ A full-stack Library Management System built with:
 
 ---
 
+## User Story
+
+As a library member, I want to browse and search the catalog, borrow available books, and track due dates so that I can manage my reading and avoid overdue returns.
+
+As a librarian, I want to manage the book catalog, monitor active borrowings, identify overdue members, and mark books as returned so that library inventory stays accurate and books become available again for other members.
+
+---
+
 ## Requirements
 
 - Ruby 4.0.1
