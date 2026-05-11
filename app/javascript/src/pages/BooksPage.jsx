@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import BookCard from "../components/BookCard"
 import BookSearchForm from "../components/BookSearchForm"
+import NotificationToast from "../components/NotificationToast"
 import { borrowBook, currentSession, deleteBook, fetchBooks } from "../services/api"
 
 function pageFromUrl() {
@@ -187,6 +188,9 @@ export default function BooksPage() {
 
   return (
     <div className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6 lg:px-8">
+      <NotificationToast message={error} onClose={() => setError(null)} />
+      <NotificationToast message={notice} onClose={() => setNotice(null)} type="success" />
+
       <main className="mx-auto max-w-5xl rounded-3xl bg-white p-6 shadow-xl sm:p-10">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -211,30 +215,15 @@ export default function BooksPage() {
         <BookSearchForm isLoading={isLoading} onSubmit={handleSearch} query={query} />
 
         <section className="mt-10">
-          {notice ? (
-            <div className="mb-5 rounded-2xl border border-green-200 bg-green-50 p-4 text-sm font-medium text-green-700">
-              {notice}
-            </div>
-          ) : null}
-
-          {error && books.length > 0 ? (
-            <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800">
-              {error}
-            </div>
-          ) : null}
-
           {isLoading ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm font-medium text-slate-600">
               Loading books...
             </div>
-          ) : error && books.length === 0 ? (
+          ) : error === "Please login to view the book collection." && books.length === 0 ? (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
-              <p className="font-semibold">{error}</p>
-              {error === "Please login to view the book collection." ? (
-                <a className="mt-4 inline-block rounded-xl bg-amber-600 px-5 py-3 font-semibold text-white transition hover:bg-amber-700" href="/login">
-                  Login
-                </a>
-              ) : null}
+              <a className="inline-block rounded-xl bg-amber-600 px-5 py-3 font-semibold text-white transition hover:bg-amber-700" href="/login">
+                Login
+              </a>
             </div>
           ) : books.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm font-medium text-slate-600">
